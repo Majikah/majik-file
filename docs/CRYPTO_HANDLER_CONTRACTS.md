@@ -15,7 +15,7 @@ This document freezes the public TypeScript contracts that protocol orchestratio
 | Key derivation | KeyDerivationHandler | Majik File KDF identifier |
 | Content hashing | Majik Signature HashHandler / MajikHash | Majik Signature hash registry |
 | Compression | Existing CompressionCodec | Majik File compression codec |
-| Algorithm combination | CryptoSuite descriptor | MJKB protocol suite registry |
+| Algorithm combination | CryptoSuiteV4 descriptor | MJKB protocol suite registry |
 | Stream framing | Versioned protocol stream contract | MJKB protocol version |
 
 Handlers are stateless adapters around a concrete primitive. They receive byte arrays per call and must not cache key material or secret intermediates on the handler instance.
@@ -82,9 +82,9 @@ Majik File should reuse the exported Majik Signature HashHandler / MajikHash abs
 
 The current CompressionCodec contract remains the compression adapter. V4 records the codec identifier explicitly. Legacy V1–V3 interpretation remains in their version-specific readers and must not be retrofitted with V4 suite assumptions.
 
-## 6. CryptoSuite descriptor
+## 6. CryptoSuiteV4 descriptor
 
-A CryptoSuite is a reviewed combination of KEM, KDF, AEAD, hash, compression, and stream profile. It is not an arbitrary bag of independently available primitives.
+A CryptoSuiteV4 is a reviewed combination of KEM, KDF, AEAD, hash, compression, and stream profile. It is not an arbitrary bag of independently available primitives.
 
 The V4 suite registry implementation is a later milestone. At registration/selection time it must reject:
 

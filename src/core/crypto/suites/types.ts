@@ -10,7 +10,7 @@ export type CryptoSuiteId = `suite:${string}`;
  * arbitrary selection of otherwise available primitives. Runtime registries
  * must validate every referenced handler and reject unreviewed combinations.
  */
-export interface CryptoSuite {
+export interface CryptoSuiteV4 {
   readonly id: CryptoSuiteId;
   readonly protocolVersion: 4;
   readonly kemKeyId: KeyId;
