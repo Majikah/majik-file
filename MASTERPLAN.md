@@ -65,7 +65,7 @@ The root MJKB_SPEC.md is retained as a historical V1 specification and is explic
 
 ### 4.1 Stable facade and protocol dispatch
 
-MajikFile remains the stable public facade. It delegates binary operations to a protocol dispatcher and the handler associated with the explicitly declared format version.
+MajikFile remains the stable public facade. It delegates binary operations to a protocol dispatcher and the handler associated with the explicitly declared format version. The initial TypeScript scaffolding is implemented in `src/protocol/`: the common dispatcher validates the magic/version byte, then invokes exactly one V1, V2, or V3 handler. Each handler verifies that its parser returned the same declared version. Parse, authentication, or decryption failure is terminal; no older handler is tried.
 
 Planned API concepts:
 
@@ -361,7 +361,7 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 |---|---|---|
 | 0 | Architecture plan, living checklist, dependency baseline, CI runtime alignment | Complete — PR #3 merged; Node 22/24 CI and security checks passed |
 | 1 | Freeze V1–V3 fixtures; approve handler interfaces and V4 identifiers | In progress — handler contracts and runtime compatibility tests added; historical fixtures still outstanding |
-| 2 | Extract versioned protocol handlers without changing legacy behavior | Planned |
+| 2 | Extract versioned protocol handlers without changing legacy behavior | In progress — PR #5 adds explicit V1/V2/V3 handlers and dispatch; frozen historical fixtures remain outstanding |
 | 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Planned |
 | 4 | Implement deterministic CBOR and MJKB V4 shared protocol | Planned |
 | 5 | Implement independent per-recipient encryption and distribution manifests | Planned |
@@ -409,5 +409,6 @@ Do not mark a task complete because code was drafted. It is complete only when t
 | 2026-12-13 | Majik File keeps Signature V1 behavior during dependency foundation | Avoids silently changing synchronous verification semantics |
 | 2026-12-13 | KEMHandler uses Majik Key KeyId; AEAD and KDF use separate namespaces | Keeps key identity/lifecycle aligned with Majik Key without conflating primitive roles |
 | 2026-12-13 | Account fingerprints and KEM public-key fingerprints are distinct | The current Majik Key fingerprint is the account/X25519 identity fingerprint; V4 must bind the selected KEM key separately |
+| 2026-12-13 | V1/V2/V3 protocol dispatch is explicit and terminal | A container's declared version selects one handler; parse or authentication failure must never trigger fallback to another version |
 
 New decisions must be added here rather than silently changing earlier commitments.
