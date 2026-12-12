@@ -78,9 +78,9 @@ export async function buildLegacyV1Single(
   originalName = "legacy-v1.txt",
   mimeType = "text/plain",
 ): Promise<Uint8Array> {
-  const encapsulated = mlKemEncapsulate(identity.mlKemPublicKey);
-  const iv = generateRandomBytes(IV_LENGTH);
   const compressed = await MajikCompressor.compress(plaintext, 3);
+  const iv = generateRandomBytes(IV_LENGTH);
+  const encapsulated = mlKemEncapsulate(identity.mlKemPublicKey);
 
   try {
     const ciphertext = aesGcmEncrypt(encapsulated.sharedSecret, iv, compressed);
@@ -96,6 +96,7 @@ export async function buildLegacyV1Single(
     );
   } finally {
     encapsulated.sharedSecret.fill(0);
+    compressed.fill(0);
   }
 }
 
@@ -122,9 +123,9 @@ export async function buildLegacyV1Group(
     })),
   ];
 
-  const cek = generateRandomBytes(AES_KEY_LEN);
-  const iv = generateRandomBytes(IV_LENGTH);
   const compressed = await MajikCompressor.compress(plaintext, 3);
+  const iv = generateRandomBytes(IV_LENGTH);
+  const cek = generateRandomBytes(AES_KEY_LEN);
 
   try {
     const keys = members.map((member) => {
@@ -158,5 +159,6 @@ export async function buildLegacyV1Group(
     );
   } finally {
     cek.fill(0);
+    compressed.fill(0);
   }
 }
