@@ -240,4 +240,4 @@ Copy this into every implementation PR and update it before merge:
 
 | PR | Date | Summary | Status |
 |---|---|---|---|
-| Foundation PR | 2026-12-13 | Architecture baseline, dependency alignment, explicit Signature V1 compatibility, CI runtime alignment, living plan/checklist, and V4 proposal | In progress |
+| [PR #3](https://github.com/Majikah/majik-file/pull/3) | 2026-12-13 | Architecture baseline, dependency alignment, explicit Signature V1 compatibility, CI runtime alignment, living plan/checklist, and V4 proposal | Open — draft; CI pending |
