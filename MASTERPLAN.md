@@ -57,6 +57,8 @@ This table describes the repository state inspected for the foundation PR. Updat
 
 The existing group-recipient XOR key wrapping is retained only to decrypt old data. It must not be used for V4.
 
+The current Majik Key account fingerprint is the account/X25519 identity fingerprint, not an ML-KEM public-key fingerprint. Legacy V1–V3 recipient lookup continues to use the account fingerprint. V4 adds a separate domain-separated KEM public-key fingerprint.
+
 The root MJKB_SPEC.md is retained as a historical V1 specification and is explicitly labeled as such. It is not the complete specification for the currently implemented V3 format or the proposed V4 format.
 
 ## 4. Target architecture
@@ -77,6 +79,8 @@ Planned API concepts:
 The dispatcher must never retry an older version after a declared-version decoder or decryption failure. Unsupported versions and unsupported critical algorithms fail closed.
 
 ### 4.2 Cryptographic handler contracts
+
+The public TypeScript contracts are recorded in [docs/CRYPTO_HANDLER_CONTRACTS.md](./docs/CRYPTO_HANDLER_CONTRACTS.md). The pre-implementation review gates are in [docs/MJKB_V4_SECURITY_REVIEW.md](./docs/MJKB_V4_SECURITY_REVIEW.md).
 
 The architecture must not hardcode ML-KEM-768, AES-GCM, or SHA-256 into protocol orchestration.
 
@@ -142,7 +146,7 @@ The contracts must permit future algorithms, but this release must not advertise
 
 ## 5. MJKB V4 design
 
-The detailed draft is maintained in docs/MJKB_V4_PROPOSAL.md.
+The detailed draft is maintained in docs/MJKB_V4_PROPOSAL.md. Handler contracts and security review gates are maintained in docs/CRYPTO_HANDLER_CONTRACTS.md and docs/MJKB_V4_SECURITY_REVIEW.md.
 
 ### 5.1 CBOR requirements
 
@@ -355,8 +359,8 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 
 | Phase | Deliverable | Status |
 |---|---|---|
-| 0 | Architecture plan, living checklist, dependency baseline, CI runtime alignment | In progress in foundation PR |
-| 1 | Freeze V1–V3 fixtures; approve handler interfaces and V4 identifiers | Planned |
+| 0 | Architecture plan, living checklist, dependency baseline, CI runtime alignment | Complete — PR #3 merged; Node 22/24 CI and security checks passed |
+| 1 | Freeze V1–V3 fixtures; approve handler interfaces and V4 identifiers | In progress — handler contracts and runtime compatibility tests added; historical fixtures still outstanding |
 | 2 | Extract versioned protocol handlers without changing legacy behavior | Planned |
 | 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Planned |
 | 4 | Implement deterministic CBOR and MJKB V4 shared protocol | Planned |
@@ -403,5 +407,7 @@ Do not mark a task complete because code was drafted. It is complete only when t
 | 2026-12-13 | V1–V3 readers remain first-class compatibility code | Existing encrypted data must remain decryptable |
 | 2026-12-13 | CBOR V4 is deterministic and uses native byte strings | Enables stable TypeScript/Rust wire compatibility |
 | 2026-12-13 | Majik File keeps Signature V1 behavior during dependency foundation | Avoids silently changing synchronous verification semantics |
+| 2026-12-13 | KEMHandler uses Majik Key KeyId; AEAD and KDF use separate namespaces | Keeps key identity/lifecycle aligned with Majik Key without conflating primitive roles |
+| 2026-12-13 | Account fingerprints and KEM public-key fingerprints are distinct | The current Majik Key fingerprint is the account/X25519 identity fingerprint; V4 must bind the selected KEM key separately |
 
 New decisions must be added here rather than silently changing earlier commitments.

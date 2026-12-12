@@ -35,10 +35,25 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Synchronize package-lock.json with updated direct dependencies and the dependency closure used by current Majik Key / Signature releases.
 - [x] Update CI to Node 22 and 24 because Majik Signature 2.2.0 declares Node >=22.12.0.
 - [x] Preserve existing Majik File signature behavior through the explicit Majik Signature V1 handler.
-- [ ] Confirm full CI typecheck, tests, and build on this PR before merging.
-- [ ] Revisit lockfile with a clean npm ci in network-enabled CI.
+- [x] Confirm full CI typecheck, tests, and build on Node 22 and 24 before merging.
+- [x] Confirm CodeQL and Socket security checks passed on the merge commit.
+- [x] Confirm lockfile installation through clean npm ci on both Node matrix jobs.
 
 ## Phase 1 — Legacy compatibility fixtures and contract approval
+
+### Compatibility baseline and handler contracts (PR #4)
+- [x] Add runtime-generated V1 single-recipient reader coverage using real ML-KEM, AES-GCM, and Zstandard operations.
+- [x] Add runtime-generated V1 group-recipient reader coverage for owner, named recipient, and outsider rejection.
+- [x] Add V2 group-recipient compatibility-writer/reader round-trip coverage.
+- [x] Confirm existing V3 streaming tests cover single-recipient and group-recipient paths.
+- [x] Add KEMHandler contract using Majik Key KeyId and key-purpose semantics.
+- [x] Add EncryptionHandler contract with mandatory associated data and explicit authentication failure behavior.
+- [x] Add KeyDerivationHandler contract with explicit salt, info, and output length.
+- [x] Approve reuse of Majik Signature HashHandler/MajikHash and the existing CompressionCodec contract.
+- [x] Add the V4 CryptoSuite descriptor contract; runtime registry remains a later implementation phase.
+- [x] Correct account fingerprint documentation and define a separate V4 KEM-key fingerprint field.
+- [x] Add a V4 cryptographic security review checklist.
+- [x] Add a fixture corpus policy and provenance ledger; no historical binary is claimed as checked in.
 
 - [ ] Collect real historical V1 MJKB fixtures from released builds or known production samples.
 - [ ] Collect real historical V2 MJKB fixtures.
@@ -51,14 +66,14 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Verify V2 whole-buffer AES-GCM compatibility.
 - [ ] Verify V3 chunk AAD, ordering, nonce schedule, manifest, and trailing-data rejection.
 - [ ] Freeze fixtures so future refactors do not regenerate them from the code under test.
-- [ ] Approve KEMHandler contract and algorithm identifier rules.
-- [ ] Approve EncryptionHandler contract and authenticated-data requirements.
-- [ ] Approve KeyDerivationHandler contract and HKDF context format.
-- [ ] Approve hash/compression handler integration.
-- [ ] Approve CryptoSuiteRegistry and unsupported-algorithm behavior.
-- [ ] Approve recipient identity and KEM-key fingerprint model.
+- [x] Approve KEMHandler contract and algorithm identifier rules.
+- [x] Approve EncryptionHandler contract and authenticated-data requirements.
+- [x] Approve KeyDerivationHandler contract and HKDF context format.
+- [x] Approve hash/compression handler integration.
+- [x] Approve CryptoSuite descriptor and unsupported-algorithm policy; registry implementation is Phase 3.
+- [x] Approve recipient identity and KEM-key fingerprint model.
 - [ ] Approve V4 header, payload bounds, chunk stream, and final manifest.
-- [ ] Create a security review checklist for the V4 key schedule.
+- [x] Create a security review checklist for the V4 key schedule.
 
 ## Phase 2 — Protocol scaffolding
 
@@ -240,4 +255,4 @@ Copy this into every implementation PR and update it before merge:
 
 | PR | Date | Summary | Status |
 |---|---|---|---|
-| [PR #3](https://github.com/Majikah/majik-file/pull/3) | 2026-12-13 | Architecture baseline, dependency alignment, explicit Signature V1 compatibility, CI runtime alignment, living plan/checklist, and V4 proposal | Open — draft; CI pending |
+| [PR #3](https://github.com/Majikah/majik-file/pull/3) | 2026-12-13 | Architecture baseline, dependency alignment, explicit Signature V1 compatibility, CI runtime alignment, living plan/checklist, and V4 proposal | Merged — all required CI and security checks passed |

@@ -121,6 +121,8 @@ The payload contains public metadata and cryptographic encapsulation/wrapping da
 
 ## 6. Handler contracts
 
+The approved TypeScript interfaces and registration rules are documented in [CRYPTO_HANDLER_CONTRACTS.md](./CRYPTO_HANDLER_CONTRACTS.md). The key-schedule and protocol security gates are recorded in [MJKB_V4_SECURITY_REVIEW.md](./MJKB_V4_SECURITY_REVIEW.md).
+
 ### 6.1 KEMHandler
 
 Responsibilities:
@@ -161,7 +163,7 @@ The initial suite identifier is explicit and version-scoped. The registry valida
 
 ## 7. Recipient identity binding
 
-Majik Key account fingerprints and KEM public-key fingerprints are different identity facts and must have different fields.
+Majik Key account fingerprints and KEM public-key fingerprints are different identity facts and must have different fields. The existing SDK account fingerprint is currently derived from the account X25519 public key; legacy recipient lookup must keep using that value unchanged.
 
 Logical recipient model:
 
