@@ -1,0 +1,140 @@
+# Majik File Cryptographic Handler Contracts
+
+**Status:** Contract baseline for Phase 1; concrete handlers and registries are not implemented by this document.  
+**Last updated:** 2026-12-13  
+**Related:** [MASTERPLAN.md](../MASTERPLAN.md), [MJKB V4 proposal](./MJKB_V4_PROPOSAL.md)
+
+This document freezes the public TypeScript contracts that protocol orchestration will target. It follows the stateless handler pattern used by Majik Signature and delegates key-algorithm identity to Majik Key.
+
+## 1. Contract boundaries
+
+| Concern | Contract | Identifier owner |
+|---|---|---|
+| Key encapsulation | KEMHandler | Majik Key KeyId / key registry |
+| Authenticated encryption | EncryptionHandler | Majik File AEAD identifier |
+| Key derivation | KeyDerivationHandler | Majik File KDF identifier |
+| Content hashing | Majik Signature HashHandler / MajikHash | Majik Signature hash registry |
+| Compression | Existing CompressionCodec | Majik File compression codec |
+| Algorithm combination | CryptoSuite descriptor | MJKB protocol suite registry |
+| Stream framing | Versioned protocol stream contract | MJKB protocol version |
+
+Handlers are stateless adapters around a concrete primitive. They receive byte arrays per call and must not cache key material or secret intermediates on the handler instance.
+
+## 2. KEMHandler
+
+The KEM handler uses Majik Key's permanent namespaced KeyId rather than introducing a second, conflicting KEM naming registry.
+
+A handler may only be registered when the corresponding Majik Key registry entry has:
+
+- purpose === "kem"
+- implemented === true
+- A maturity status explicitly allowed by the SDK's production policy.
+
+A reserved ID, signature ID, or key-agreement ID cannot be registered as a KEM merely because it exists in KeyId.
+
+The interface exposes algorithm-specific sizes for public keys, secret keys, encapsulations, and shared secrets. Shared-secret length is not assumed to be 32 bytes. The protocol passes KEM output through the selected KDF.
+
+The encapsulation result uses named fields:
+
+- encapsulation: public ciphertext sent to the recipient.
+- sharedSecret: ephemeral secret material passed to the selected KDF, then wiped as soon as its use is complete.
+
+The decapsulation contract allows algorithms with implicit rejection. A same-length invalid KEM ciphertext may produce a different shared secret rather than throw. The recipient wrapping AEAD must authenticate the derived key before the CEK or file plaintext is released.
+
+## 3. EncryptionHandler
+
+Encryption handlers use an independent aead: namespace, not Majik Key's key-derivation identity. Initial example: aead:aes-256-gcm.
+
+Every encrypt/decrypt call requires:
+
+- Key bytes.
+- Nonce bytes.
+- Plaintext or ciphertext.
+- Associated data.
+
+An absent logical AAD value is represented by an empty byte array. This prevents an implementation from silently ignoring AAD that another implementation authenticates.
+
+The handler declares key, nonce, and tag byte lengths. The ciphertext output includes the authentication tag. Decryption returns null on authentication failure; malformed inputs or unsupported sizes may throw. No unauthenticated plaintext may be returned.
+
+Chunked use is coordinated by a separate versioned stream contract. A primitive handler does not invent per-chunk nonce or AAD rules.
+
+## 4. KeyDerivationHandler
+
+KDF identifiers use the independent kdf: namespace. The first planned V4 implementation is kdf:hkdf-sha-256.
+
+The input model explicitly carries:
+
+- Input keying material.
+- Salt.
+- Info/context.
+- Requested output length.
+
+The protocol must use domain-separated info values for at least:
+- Content encryption key derivation, if a future suite derives rather than randomly generates a CEK.
+- Recipient CEK-wrapping keys.
+- Any future purpose-specific subkeys.
+
+The current V4 proposal uses a fresh random CEK per output container and HKDF-derived per-recipient wrapping keys. It does not use the KEM shared secret directly as an AEAD key.
+
+## 5. Hash and compression integration
+
+Majik File should reuse the exported Majik Signature HashHandler / MajikHash abstractions rather than create an incompatible digest API.
+
+The current CompressionCodec contract remains the compression adapter. V4 records the codec identifier explicitly. Legacy V1–V3 interpretation remains in their version-specific readers and must not be retrofitted with V4 suite assumptions.
+
+## 6. CryptoSuite descriptor
+
+A CryptoSuite is a reviewed combination of KEM, KDF, AEAD, hash, compression, and stream profile. It is not an arbitrary bag of independently available primitives.
+
+The V4 suite registry implementation is a later milestone. At registration/selection time it must reject:
+
+- Unknown IDs.
+- IDs whose Majik Key purpose is not KEM.
+- Algorithms not implemented or not approved for writing.
+- Unsupported or unreviewed combinations.
+- Mismatched protocol versions and handler metadata.
+
+A decoder must never substitute a different algorithm when a requested suite is missing.
+
+## 7. Initial suite baseline
+
+The first V4 target remains:
+
+| Role | Algorithm |
+|---|---|
+| KEM | ML-KEM-768 |
+| KDF | HKDF-SHA-256 |
+| Content AEAD | AES-256-GCM |
+| CEK wrapping | HKDF-derived wrapping key + authenticated encryption |
+| Hash | SHA-256 with an explicit ID |
+| Compression | Zstandard |
+| Stream | Versioned authenticated chunk stream |
+
+Other Majik Key KEM IDs may be added through concrete handlers when the selected runtime implementation, key lifecycle, sizes, vectors, and interoperability tests are complete. An ID being present in Majik Key's registry does not automatically mean Majik File can use it.
+
+## 8. Identity and fingerprint semantics
+
+Majik Key's account fingerprint identifies the account identity (currently the SHA-256 fingerprint of its X25519 public key). It is not the fingerprint of the ML-KEM public key.
+
+Legacy MJKB V1–V3 recipient entries keep their existing account-fingerprint lookup semantics to preserve decryption compatibility.
+
+V4 distinguishes:
+- identityFingerprint: the account fingerprint.
+- identityPublicKey: the account public identity.
+- kemKeyId: the specific KEM KeyId.
+- kemKeyFingerprint: a domain-separated digest binding the KEM identifier and raw KEM public key.
+
+The KEM-key fingerprint algorithm and exact domain-prefix bytes must be frozen in the final V4 wire specification and TypeScript/Rust vectors before implementation.
+
+## 9. Non-goals for this PR
+
+This contract PR does not:
+- Implement ML-KEM adapters for each registry entry.
+- Implement AES-GCM or another AEAD adapter.
+- Implement HKDF.
+- Register production suites.
+- Change legacy decryption.
+- Enable V4 writes or CBOR.
+- Add CLI commands.
+
+Those are subsequent implementation milestones.
