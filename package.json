@@ -61,17 +61,20 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@majikah/majik-key": "^1.1.0",
-    "@majikah/majik-signature": "^1.4.0",
-    "@noble/post-quantum": "^0.7.1",
+    "@majikah/majik-key": "^1.4.0",
+    "@majikah/majik-signature": "^2.2.0",
+    "@noble/post-quantum": "^0.8.0",
     "@stablelib/aes": "^2.0.1",
     "@stablelib/gcm": "^2.0.1",
-    "@stablelib/sha256": "^2.0.2",
+    "@stablelib/sha256": "^2.0.3",
     "@structured-world/structured-zstd": "^0.4.4"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

@@ -950,7 +950,8 @@ describe("MajikFile Class Unit Tests", () => {
     it(
       "verify() should verify via MajikKey",
       async () => {
-        await file.sign(signerKey("A"));
+        const signature = await file.sign(signerKey("A"));
+        expect(signature.toJSON().version).toBe(1);
         const result = file.verify(signerKey("A"));
         expect(result?.valid).toBe(true);
       },

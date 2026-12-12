@@ -1,0 +1,243 @@
+# Majik File V2 / MJKB V4 — Implementation Checklist
+
+**Last updated:** 2026-12-13  
+**Master plan:** [MASTERPLAN.md](./MASTERPLAN.md)  
+**V4 draft:** [docs/MJKB_V4_PROPOSAL.md](./docs/MJKB_V4_PROPOSAL.md)
+
+This is the living task tracker for the Majik File protocol upgrade. Every PR must update the relevant checkboxes and the PR history below. A task is not complete until its tests and documentation gates pass.
+
+Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
+
+## Phase 0 — Planning and repository baseline
+
+### Architecture baseline
+- [x] Inspect current TypeScript repository structure and default branch.
+- [x] Record current MJKB V1/V2/V3 behavior and current V3 write default.
+- [x] Identify existing streaming encryption and compression implementation.
+- [x] Record legacy XOR-based group CEK wrapping as V2/V3-only behavior.
+- [x] Identify Majik Key and Majik Signature reference APIs.
+- [x] Record Rust port parity requirement.
+- [x] Create and maintain MASTERPLAN.md.
+- [x] Create and maintain this checklist.
+- [x] Add a V4 draft specification with explicit planned/not-implemented status.
+- [x] Label the existing MJKB_SPEC.md as a V1 historical specification.
+- [x] Add a PR template that requires plan/checklist/spec maintenance.
+
+### Dependency baseline
+- [x] Update @majikah/majik-key to ^1.4.0.
+- [x] Update @majikah/majik-signature to ^2.2.0.
+- [x] Update @noble/post-quantum to ^0.8.0.
+- [x] Update @stablelib/sha256 to ^2.0.3.
+- [x] Update @types/node to ^26.6.12.
+- [x] Confirm TypeScript ^7.0.2 and Vitest ^5.1.2 were already at the current stable versions in the Majik manifests inspected for this PR.
+- [x] Retain @stablelib/aes ^2.0.1 and @stablelib/gcm ^2.0.1; no newer compatible releases were identified in the inspected upstream manifests.
+- [-] Reconcile the NPM release line for @structured-world/structured-zstd before changing the existing ^0.4.4 requirement. Public metadata and the upstream source repository did not provide a sufficiently consistent newer release to justify changing it.
+- [x] Synchronize package-lock.json with updated direct dependencies and the dependency closure used by current Majik Key / Signature releases.
+- [x] Update CI to Node 22 and 24 because Majik Signature 2.2.0 declares Node >=22.12.0.
+- [x] Preserve existing Majik File signature behavior through the explicit Majik Signature V1 handler.
+- [ ] Confirm full CI typecheck, tests, and build on this PR before merging.
+- [ ] Revisit lockfile with a clean npm ci in network-enabled CI.
+
+## Phase 1 — Legacy compatibility fixtures and contract approval
+
+- [ ] Collect real historical V1 MJKB fixtures from released builds or known production samples.
+- [ ] Collect real historical V2 MJKB fixtures.
+- [ ] Collect real historical V3 single-recipient fixtures.
+- [ ] Collect real historical V3 group-recipient fixtures.
+- [ ] Record provenance and generating SDK version for every fixture.
+- [ ] Verify each fixture can be parsed and decrypted with its intended identity.
+- [ ] Add wrong-key, truncated payload, malformed length, and tampered ciphertext fixtures.
+- [ ] Verify V1 compression inference against historical samples.
+- [ ] Verify V2 whole-buffer AES-GCM compatibility.
+- [ ] Verify V3 chunk AAD, ordering, nonce schedule, manifest, and trailing-data rejection.
+- [ ] Freeze fixtures so future refactors do not regenerate them from the code under test.
+- [ ] Approve KEMHandler contract and algorithm identifier rules.
+- [ ] Approve EncryptionHandler contract and authenticated-data requirements.
+- [ ] Approve KeyDerivationHandler contract and HKDF context format.
+- [ ] Approve hash/compression handler integration.
+- [ ] Approve CryptoSuiteRegistry and unsupported-algorithm behavior.
+- [ ] Approve recipient identity and KEM-key fingerprint model.
+- [ ] Approve V4 header, payload bounds, chunk stream, and final manifest.
+- [ ] Create a security review checklist for the V4 key schedule.
+
+## Phase 2 — Protocol scaffolding
+
+- [ ] Introduce ProtocolHandler contract.
+- [ ] Introduce explicit protocol dispatcher.
+- [ ] Extract V1 structural reader and decryptor without changing bytes or outputs.
+- [ ] Extract V2 structural reader and decryptor without changing bytes or outputs.
+- [ ] Extract V3 structural reader and streaming decryptor without changing bytes or outputs.
+- [ ] Preserve explicit V2 compatibility writer if required by consumers.
+- [ ] Add protocol version namespaces and public exports.
+- [ ] Ensure unknown versions fail closed.
+- [ ] Ensure decryption failure never triggers retry under an older version.
+- [ ] Run all frozen legacy fixtures through the dispatcher.
+
+## Phase 3 — Crypto handler registry
+
+- [ ] Implement KEMHandler interface.
+- [ ] Implement KEM registry and immutable lookup.
+- [ ] Implement ML-KEM-768 adapter backed by Majik Key / Noble PQ.
+- [ ] Validate KEM public and secret key inputs.
+- [ ] Support variable shared-secret lengths in the handler contract.
+- [ ] Implement EncryptionHandler interface.
+- [ ] Implement authenticated AES-256-GCM handler.
+- [ ] Implement explicit key, nonce, and tag metadata.
+- [ ] Require associated-data support.
+- [ ] Implement KeyDerivationHandler.
+- [ ] Implement HKDF-SHA-256.
+- [ ] Add domain-separated derivation labels for content and recipient wrapping keys.
+- [ ] Integrate MajikHash / hash-handler registry.
+- [ ] Integrate compression handlers and stream adapters.
+- [ ] Define CryptoSuite contract and registry.
+- [ ] Add valid-suite and invalid-combination tests.
+- [ ] Add handler known-answer tests and tamper tests.
+
+## Phase 4 — MJKB V4 CBOR and shared encryption
+
+- [ ] Finalize deterministic CBOR profile with TypeScript/Rust test vectors.
+- [ ] Implement CBOR encoder and strict decoder.
+- [ ] Encode cryptographic fields as native CBOR byte strings.
+- [ ] Enforce input size, nesting, item count, and payload limits.
+- [ ] Implement V4 header parser/writer.
+- [ ] Implement V4 suite identifiers.
+- [ ] Implement recipient KEM encapsulation.
+- [ ] Derive recipient-specific wrapping keys with HKDF.
+- [ ] Replace XOR wrapping with authenticated CEK wrapping.
+- [ ] Bind recipient identity, KEM ID, KEM key fingerprint, suite, and container ID into AAD.
+- [ ] Implement shared-mode CEK generation.
+- [ ] Implement chunked AES-GCM V4 writer.
+- [ ] Implement chunked V4 reader.
+- [ ] Implement mandatory authenticated manifest.
+- [ ] Reject duplicate/reordered/truncated/trailing records.
+- [ ] Add V4 single-recipient tests.
+- [ ] Add V4 shared-recipient tests with owner plus multiple recipients.
+- [ ] Verify same ciphertext is decryptable by every authorized recipient.
+- [ ] Verify unauthorized identities cannot recover the CEK.
+
+## Phase 5 — Per-recipient distribution
+
+- [ ] Define typed distribution request and response contracts.
+- [ ] Include owner as an explicit participant.
+- [ ] Derive account identity and KEM public-key fingerprints separately.
+- [ ] Implement one unique CEK per recipient.
+- [ ] Implement one encapsulation and wrapping operation per recipient.
+- [ ] Implement one independent stream/container per recipient.
+- [ ] Ensure each individual file reveals only its intended recipient entry.
+- [ ] Implement optional distribution manifest with output-to-recipient mapping.
+- [ ] Preserve recipient public identity metadata without including private material.
+- [ ] Add bounded-concurrency multi-writer streaming.
+- [ ] Process/compress source once where feasible without buffering all outputs.
+- [ ] Add ten-recipient cardinality test (owner included).
+- [ ] Prove each recipient can decrypt only their own output.
+- [ ] Prove different recipients' files do not share CEKs or ciphertexts.
+- [ ] Add cancellation and partial-output cleanup tests.
+
+## Phase 6 — Migration and public API
+
+- [ ] Implement version-neutral parse model.
+- [ ] Implement parse/inspect without requiring private keys.
+- [ ] Implement legacy V1 decrypt-and-re-encrypt migration.
+- [ ] Implement legacy V2 decrypt-and-re-encrypt migration.
+- [ ] Implement legacy V3 decrypt-and-re-encrypt migration.
+- [ ] Require successful authentication/decryption before exporting V4.
+- [ ] Preserve original content hashes and migration provenance.
+- [ ] Preserve old signature evidence as evidence about old bytes.
+- [ ] Do not claim an old signature authenticates new V4 ciphertext.
+- [ ] Add optional re-signing of migrated containers.
+- [ ] Add createDistribution() shared and per-recipient modes.
+- [ ] Keep create() stable for one-file shared mode.
+- [ ] Make V4 writer the default only in the 2.0.0 release.
+- [ ] Add version-specific package exports.
+- [ ] Add V2 Majik Signature adapter and explicit async verification design.
+- [ ] Add migration and public API documentation.
+
+## Phase 7 — Commander CLI
+
+- [ ] Add Commander as a dependency at the latest compatible stable version.
+- [ ] Add executable mjfile.
+- [ ] Add cli-core I/O, key loading, operations, errors, prompts, and output modules.
+- [ ] Implement encrypt with shared and per-recipient modes.
+- [ ] Implement decrypt for V1–V4.
+- [ ] Implement inspect.
+- [ ] Implement validate.
+- [ ] Implement migrate.
+- [ ] Implement algorithms.
+- [ ] Add interactive passphrase prompt.
+- [ ] Add safe environment/stdin passphrase input.
+- [ ] Add machine-readable JSON output.
+- [ ] Keep binary stdout separate from diagnostics.
+- [ ] Add overwrite and safe-path controls.
+- [ ] Add stable exit codes.
+- [ ] Add Commander/Vitest CLI tests.
+- [ ] Add CLI usage documentation and package bin entry.
+
+## Phase 8 — Rust parity
+
+- [ ] Approve TypeScript/Rust common specification.
+- [ ] Implement matching Rust KEM handler abstraction.
+- [ ] Implement matching Rust encryption and KDF handler abstractions.
+- [ ] Implement deterministic CBOR V4 encoding/decoding.
+- [ ] Implement shared-recipient V4 encryption/decryption.
+- [ ] Implement per-recipient V4 encryption/decryption.
+- [ ] Consume the same binary fixtures and test vectors.
+- [ ] Compare TypeScript-encoded containers in Rust.
+- [ ] Compare Rust-encoded containers in TypeScript.
+- [ ] Match malformed-input and authentication-failure behavior.
+- [ ] Update Rust README, API docs, and release notes.
+- [ ] Confirm cross-language parity in CI.
+
+## Phase 9 — Hardening and release rehearsal
+
+- [ ] Complete cryptographic design review.
+- [ ] Review KEM decapsulation failure handling.
+- [ ] Review HKDF context and domain separation.
+- [ ] Review CEK wrapping and all AAD bindings.
+- [ ] Review nonce uniqueness and stream counter exhaustion.
+- [ ] Review memory zeroization and temporary key lifetime.
+- [ ] Review CBOR parser limits and malformed inputs.
+- [ ] Review compression bomb and output-size limits.
+- [ ] Review recipient-count and payload-size limits.
+- [ ] Benchmark small files and large streamed files.
+- [ ] Benchmark 1, 10, and maximum supported recipient counts.
+- [ ] Run full tests on supported Node versions.
+- [ ] Run browser/build checks where applicable.
+- [ ] Run TypeScript/Rust cross-compatibility suite.
+- [ ] Update README, protocol docs, API docs, and security notes.
+- [ ] Prepare migration notes for Majik Message / Majik Message File consumers.
+- [ ] Complete version and release checklist.
+
+## Phase 10 — Release
+
+- [ ] Finalize package version 2.0.0.
+- [ ] Finalize Rust crate version 2.0.0.
+- [ ] Confirm V4 is the default writer.
+- [ ] Confirm V1–V3 remain readable/decryptable.
+- [ ] Confirm CLI package entry works from npm.
+- [ ] Confirm CI and release workflows pass.
+- [ ] Publish TypeScript package.
+- [ ] Publish Rust crate.
+- [ ] Publish release notes and migration guide.
+- [ ] Update downstream Majik ecosystem dependencies.
+- [ ] Mark the master plan release milestone complete.
+
+## Per-PR maintenance checklist
+
+Copy this into every implementation PR and update it before merge:
+
+- [ ] Update this checklist for completed and newly discovered work.
+- [ ] Update MASTERPLAN.md if an architecture or protocol decision changed.
+- [ ] Update MJKB specification when a wire contract changes.
+- [ ] Add/update positive, negative, and compatibility tests.
+- [ ] Add/update shared fixtures and cross-language vectors where relevant.
+- [ ] Update package.json and package-lock.json together.
+- [ ] Verify dependency releases and document exceptions.
+- [ ] Confirm typecheck, tests, build, and relevant CI jobs.
+- [ ] Update README/API/security docs if public behavior changed.
+- [ ] Record PR number and summary in the PR history below.
+
+## PR history
+
+| PR | Date | Summary | Status |
+|---|---|---|---|
+| [PR #3](https://github.com/Majikah/majik-file/pull/3) | 2026-12-13 | Architecture baseline, dependency alignment, explicit Signature V1 compatibility, CI runtime alignment, living plan/checklist, and V4 proposal | Open — draft; CI pending |

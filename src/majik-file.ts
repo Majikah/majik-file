@@ -68,8 +68,14 @@ import type {
   CompressionCodec,
   DecryptCompressionOptions,
 } from "./core/types.js";
+/**
+ * Keep Majik File's existing synchronous signature API on the explicit V1
+ * protocol while adopting Majik Signature 2.x. V2 signature integration is
+ * a separate API migration and must not silently change this contract.
+ */
 import {
   MajikSignature,
+  MajikSignatureRecordV1,
   type MajikSignerPublicKeys,
   type VerificationResult,
 } from "@majikah/majik-signature";
@@ -379,10 +385,10 @@ export class MajikFile {
    * Deserialize and return the attached MajikSignature instance.
    * Returns null if no signature is attached or the stored value is malformed.
    */
-  get signature(): MajikSignature | null {
+  get signature(): MajikSignatureRecordV1 | null {
     if (!this._signature?.trim()) return null;
     try {
-      return MajikSignature.deserialize(this._signature);
+      return MajikSignatureRecordV1.deserialize(this._signature);
     } catch {
       return null;
     }
@@ -882,7 +888,7 @@ export class MajikFile {
     bytes: Uint8Array;
     originalName: string | null;
     mimeType: string | null;
-    signature: MajikSignature | null;
+    signature: MajikSignatureRecordV1 | null;
   }> {
     const { bytes, payload } = await MajikFile._decryptCore(
       source,
@@ -890,10 +896,10 @@ export class MajikFile {
       options,
     );
 
-    let signature: MajikSignature | null = null;
+    let signature: MajikSignatureRecordV1 | null = null;
     if (signatureRaw?.trim()) {
       try {
-        signature = MajikSignature.deserialize(signatureRaw);
+        signature = MajikSignatureRecordV1.deserialize(signatureRaw);
       } catch {
         signature = null;
       }
@@ -913,7 +919,7 @@ export class MajikFile {
     bytes: Uint8Array;
     originalName: string | null;
     mimeType: string | null;
-    signature: MajikSignature | null;
+    signature: MajikSignatureRecordV1 | null;
   }> {
     if (!this._binary) throw MajikFileError.missingBinary();
     return MajikFile.decryptWithMetadata(
@@ -1167,7 +1173,7 @@ export class MajikFile {
     );
   }
 
-  static extractMjksSignature(data: Uint8Array): MajikSignature | null {
+  static extractMjksSignature(data: Uint8Array): MajikSignatureRecordV1 | null {
     if (!MajikFile.hasMjksTrailer(data)) return null;
     try {
       const lengthOffset = data.length - MJKS_OVERHEAD;
@@ -1182,7 +1188,7 @@ export class MajikFile {
       const sigStart = data.length - MJKS_OVERHEAD - sigLen;
       const sigBytes = data.subarray(sigStart, sigStart + sigLen);
       const sigJson = new TextDecoder().decode(sigBytes);
-      return MajikSignature.fromJSON(JSON.parse(sigJson));
+      return MajikSignatureRecordV1.fromJSON(JSON.parse(sigJson));
     } catch {
       return null;
     }
@@ -1213,7 +1219,7 @@ export class MajikFile {
     }
 
     const sigBytes = new TextEncoder().encode(
-      JSON.stringify(MajikSignature.deserialize(this._signature).toJSON()),
+      JSON.stringify(MajikSignatureRecordV1.deserialize(this._signature).toJSON()),
     );
 
     const trailer = new Uint8Array(sigBytes.length + MJKS_OVERHEAD);
@@ -1487,7 +1493,7 @@ export class MajikFile {
 
   // ── SIGNING ──────────────────────────────────────────────────────────────
 
-  attachSignature(signature: MajikSignature | string): void {
+  attachSignature(signature: MajikSignatureRecordV1 | string): void {
     if (typeof signature === "string") {
       if (!signature.trim()) {
         throw MajikFileError.invalidInput(
@@ -1495,7 +1501,7 @@ export class MajikFile {
         );
       }
       try {
-        MajikSignature.deserialize(signature);
+        MajikSignatureRecordV1.deserialize(signature);
       } catch (err) {
         throw MajikFileError.invalidInput(
           `attachSignature: signature string is not a valid serialized MajikSignature — ${
@@ -1524,9 +1530,9 @@ export class MajikFile {
   async sign(
     key: MajikKey,
     options?: { contentType?: string; timestamp?: string },
-  ): Promise<MajikSignature> {
+  ): Promise<MajikSignatureRecordV1> {
     if (!this._binary) throw MajikFileError.missingBinary();
-    const sig = await MajikSignature.sign(this._binary, key, {
+    const sig = await MajikSignature.v1.sign(this._binary, key, {
       contentType: options?.contentType ?? this._mimeType ?? undefined,
       timestamp: options?.timestamp,
     });
@@ -1545,17 +1551,17 @@ export class MajikFile {
     if (!this._signature?.trim()) return null;
     if (!this._binary) return null;
 
-    let sig: MajikSignature;
+    let sig: MajikSignatureRecordV1;
     try {
-      sig = MajikSignature.deserialize(this._signature);
+      sig = MajikSignatureRecordV1.deserialize(this._signature);
     } catch {
       return null;
     }
 
     if (MajikFile._isMajikKey(keyOrPublicKeys)) {
-      return MajikSignature.verifyWithKey(this._binary, sig, keyOrPublicKeys);
+      return MajikSignature.v1.verifyWithKey(this._binary, sig, keyOrPublicKeys);
     }
-    return MajikSignature.verify(this._binary, sig, keyOrPublicKeys);
+    return MajikSignature.v1.verify(this._binary, sig, keyOrPublicKeys);
   }
 
   /**
@@ -1578,9 +1584,9 @@ export class MajikFile {
       );
     }
 
-    let sig: MajikSignature;
+    let sig: MajikSignatureRecordV1;
     try {
-      sig = MajikSignature.deserialize(this._signature);
+      sig = MajikSignatureRecordV1.deserialize(this._signature);
     } catch (err) {
       throw MajikFileError.invalidInput(
         `verifyBinary: stored signature is corrupt — ${
@@ -1592,9 +1598,9 @@ export class MajikFile {
     await MajikFile.decrypt(this._binary, identity, options);
 
     if (MajikFile._isMajikKey(keyOrPublicKeys)) {
-      return MajikSignature.verifyWithKey(this._binary, sig, keyOrPublicKeys);
+      return MajikSignature.v1.verifyWithKey(this._binary, sig, keyOrPublicKeys);
     }
-    return MajikSignature.verify(this._binary, sig, keyOrPublicKeys);
+    return MajikSignature.v1.verify(this._binary, sig, keyOrPublicKeys);
   }
 
   /**
@@ -1624,9 +1630,9 @@ export class MajikFile {
     const mjkbBytes = MajikFile.stripMjksTrailer(data);
 
     if (MajikFile._isMajikKey(keyOrPublicKeys)) {
-      return MajikSignature.verifyWithKey(mjkbBytes, sig, keyOrPublicKeys);
+      return MajikSignature.v1.verifyWithKey(mjkbBytes, sig, keyOrPublicKeys);
     }
-    return MajikSignature.verify(mjkbBytes, sig, keyOrPublicKeys);
+    return MajikSignature.v1.verify(mjkbBytes, sig, keyOrPublicKeys);
   }
 
   /**
@@ -1637,7 +1643,7 @@ export class MajikFile {
   getSignatureInfo(): FileSignature | null {
     if (!this._signature?.trim()) return null;
     try {
-      const sig = MajikSignature.deserialize(this._signature);
+      const sig = MajikSignatureRecordV1.deserialize(this._signature);
       return {
         signerId: sig.signerId,
         timestamp: sig.timestamp,
