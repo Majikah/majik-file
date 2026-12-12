@@ -1,0 +1,407 @@
+# Majik File V2 / MJKB V4 — Master Plan
+
+**Status:** Architecture baseline approved for implementation planning  
+**Last updated:** 2026-12-13  
+**Target package:** @majikah/majik-file 2.0.0  
+**Target binary protocol:** MJKB V4 (format byte 0x04)  
+**Scope:** TypeScript SDK, binary protocol, cryptographic handlers, recipient distribution, CLI, documentation, and Rust parity.
+
+This is the living source of truth for the Majik File V2 upgrade. Every implementation PR must update this document when it changes architecture, protocol decisions, compatibility guarantees, milestones, dependencies, or release scope. The companion IMPLEMENTATION_CHECKLIST.md tracks task-level completion.
+
+## 1. Product objective
+
+Evolve Majik File from a versioned encrypted-file implementation into a protocol-based, crypto-agile file-container SDK.
+
+The upgrade must deliver:
+
+- A versioned protocol architecture with isolated handlers for legacy and current formats.
+- CBOR as the default serialization for new MJKB V4 containers.
+- Pluggable cryptographic handlers for key encapsulation, authenticated encryption, key derivation, hashing, and compression.
+- Two first-class recipient modes: one ciphertext shared by all authorized recipients, or one independently encrypted file per recipient.
+- A complete Commander-based CLI that delegates cryptography to the SDK.
+- Safe parsing, decryption, and migration of legacy formats.
+- Identical wire semantics and cross-language test vectors for TypeScript and Rust.
+
+## 2. Non-negotiable compatibility requirements
+
+1. Existing MJKB V1, V2, and V3 files must remain parseable and decryptable.
+2. Exact legacy cryptographic behavior is retained inside version-specific readers. Legacy shortcuts are not copied into V4.
+3. Parsing and inspecting a legacy container must not require a private key. Decrypting and re-encrypting it into V4 does.
+4. All newly encrypted output from the 2.0.0 SDK uses V4. No automatic downgrade is permitted.
+5. A legacy container can be normalized as an in-memory model, but its encrypted bytes can only be migrated after successful decryption.
+6. Legacy signatures remain verifiable against the original bytes. A signature over legacy ciphertext must never be described as a signature over migrated V4 ciphertext.
+7. Binary protocol version, JSON metadata schema version, algorithm identifiers, npm version, and Rust crate version are independent version axes.
+8. A malformed or unauthentic V4 container must never trigger a retry with an older protocol handler.
+
+## 3. Current implementation baseline
+
+This table describes the repository state inspected for the foundation PR. Update it when implementation actually changes.
+
+| Area | Current state |
+|---|---|
+| npm package | 1.0.0 |
+| Binary write default | MJKB V3 |
+| V1 | Legacy JSON container; read-only |
+| V2 | Whole-buffer AES-GCM JSON container; readable and explicit compatibility writer |
+| V3 | JSON payload with chunked AES-256-GCM records and authenticated manifest; current writer |
+| KEM | ML-KEM-768 |
+| Content AEAD | AES-256-GCM |
+| Group content key | Random CEK with legacy XOR wrapping per recipient |
+| Compression | Zstandard with existing custom codec abstraction |
+| Hashing | SHA-256-oriented helpers |
+| Serialization | JSON payload for V1–V3 |
+| Streaming | Existing chunked reader/writer path |
+| CLI | Not implemented |
+| Protocol folders | Not yet extracted into version-specific handlers |
+| Rust | Separate legacy implementation; V4 parity is required before release |
+
+The existing group-recipient XOR key wrapping is retained only to decrypt old data. It must not be used for V4.
+
+The root MJKB_SPEC.md is retained as a historical V1 specification and is explicitly labeled as such. It is not the complete specification for the currently implemented V3 format or the proposed V4 format.
+
+## 4. Target architecture
+
+### 4.1 Stable facade and protocol dispatch
+
+MajikFile remains the stable public facade. It delegates binary operations to a protocol dispatcher and the handler associated with the explicitly declared format version.
+
+Planned API concepts:
+
+- MajikFile.create(): V4 writer after the 2.0.0 release.
+- MajikFile.decrypt(): inspect explicit format version and dispatch to V1, V2, V3, or V4.
+- MajikFile.parse() / inspect(): structural parsing and metadata normalization without decryption.
+- MajikFile.migrate(): decrypt legacy bytes and produce a new V4 container.
+- MajikFile.createDistribution(): produce shared or per-recipient outputs.
+- Explicit version namespaces remain available for compatibility and diagnostics.
+
+The dispatcher must never retry an older version after a declared-version decoder or decryption failure. Unsupported versions and unsupported critical algorithms fail closed.
+
+### 4.2 Cryptographic handler contracts
+
+The architecture must not hardcode ML-KEM-768, AES-GCM, or SHA-256 into protocol orchestration.
+
+**KEMHandler**
+
+- Encapsulate to a recipient public key.
+- Decapsulate an encapsulation using the corresponding secret key.
+- Return opaque shared-secret bytes without assuming a fixed length.
+- Validate public and secret key material.
+- Publish a stable algorithm identifier and optional size metadata.
+
+**EncryptionHandler**
+
+- Authenticated encryption and decryption over bytes.
+- Explicit key, nonce, and authentication-tag sizing.
+- Associated-data support is mandatory.
+- No plaintext is returned when authentication fails.
+- Chunked/streaming operation is exposed through a separate streaming contract where supported by the primitive.
+
+**KeyDerivationHandler**
+
+- Derive purpose-specific keys from input keying material.
+- Accept explicit salt, context/info, and output length.
+- Enforce domain separation between content encryption, recipient key wrapping, and future sub-protocols.
+
+**HashHandler**
+
+- Reuse the Majik Signature hash-handler model where appropriate.
+- Support one-shot and incremental hashing.
+- Preserve algorithm identity with every digest.
+- Never silently reinterpret a digest when its algorithm is unknown.
+
+**CompressionHandler**
+
+- Adapt the existing compression codec contract.
+- Identify the codec in protocol metadata.
+- Preserve bounded-memory streaming behavior and decompression limits.
+
+**CryptoSuiteRegistry**
+
+- Register reviewed, supported combinations of KEM, KDF, AEAD, hash, compression, and stream profile.
+- A protocol selects a named suite; it does not guess an algorithm from key length or try alternatives after failure.
+- Registry entries are immutable after initialization.
+- Unknown critical identifiers fail closed.
+
+A separate key-wrapping contract may be introduced if wrapping evolves independently from general file AEAD. V4 must use authenticated key wrapping, never XOR.
+
+### 4.3 Initial V4 crypto suite
+
+The first V4 suite is intentionally conservative:
+
+| Component | Initial V4 choice |
+|---|---|
+| KEM | ML-KEM-768 |
+| KDF | HKDF-SHA-256 |
+| Content AEAD | AES-256-GCM |
+| CEK wrapping | HKDF-derived key plus authenticated encryption |
+| Hash | SHA-256 with explicit hash identifier |
+| Compression | Zstandard |
+| Stream profile | Versioned authenticated chunk stream |
+
+The contracts must permit future algorithms, but this release must not advertise an algorithm until its implementation, identifiers, test vectors, and interoperability behavior are complete. Additional ML-KEM parameter sets, hybrid KEMs, ChaCha20-Poly1305, AES-GCM-SIV, and other hashes are future registry additions, not assumptions for the first suite.
+
+## 5. MJKB V4 design
+
+The detailed draft is maintained in docs/MJKB_V4_PROPOSAL.md.
+
+### 5.1 CBOR requirements
+
+- CBOR is the default and only payload encoding for new V4 containers.
+- Cryptographic material is encoded as native CBOR byte strings, not Base64 strings inside the binary payload.
+- Deterministic encoding rules are specified, tested, and shared by TypeScript and Rust.
+- Decoders enforce byte, nesting, collection, and payload limits before expensive allocation.
+- Duplicate keys, malformed maps, unsupported critical values, trailing bytes, and invalid field types are rejected.
+- JSON remains a compatibility representation for legacy formats and explicitly defined external metadata; it is not the V4 binary payload.
+
+### 5.2 Header and body
+
+The existing 21-byte header (magic, format version, nonce base, and length-prefixed payload) is the starting point for the V4 proposal. Its retention is provisional until the V4 stream design and Rust implementation validate it.
+
+V4 consists of:
+
+1. Fixed MJKB header with explicit V4 discriminator.
+2. Deterministically encoded CBOR protocol payload.
+3. Authenticated encrypted chunk records.
+4. Mandatory final authenticated manifest.
+
+All integer widths, byte order, maximum lengths, nonce derivation, record termination, and trailing-data rules must be normative and covered by shared test vectors before implementation is complete.
+
+### 5.3 Cryptographic key schedule
+
+V4 uses a fresh random content-encryption key (CEK). A KEM shared secret is never used directly as the content AEAD key.
+
+For each recipient:
+
+1. Encapsulate to the selected KEM public key.
+2. Derive a recipient-specific key-encryption key with HKDF.
+3. Bind derivation context to protocol/domain, suite, file/container identifier, recipient identity, selected KEM key identifier, and key fingerprint.
+4. Authenticated-encrypt the CEK for that recipient.
+5. Authenticate corresponding recipient metadata as associated data.
+
+The data stream uses the CEK and a unique per-container nonce schedule. Chunk AAD binds protocol/suite, container identity, metadata digest, chunk index, and applicable length information. The manifest authenticates total sizes, record count, content digest, and stream completion.
+
+### 5.4 Recipient modes
+
+**Shared mode (default)**
+
+- One random CEK.
+- One content encryption stream and one ciphertext.
+- One KEM encapsulation and independently derived/authenticated CEK wrapper per recipient.
+- One MJKB output containing all permitted recipient entries.
+- Every authorized recipient can recover the same CEK and decrypt the same ciphertext.
+
+**Per-recipient mode**
+
+- One independently random CEK per recipient.
+- One independent container identity and nonce base per output.
+- One KEM encapsulation and authenticated CEK wrapper per recipient.
+- One independently encrypted content stream and one MJKB file per recipient.
+- Each output includes only its own recipient entry.
+- The distribution response and optional manifest map each output to recipient identity and selected KEM key.
+
+The owner is an explicit participant and receives an output in per-recipient mode. Ten participants including the owner produce ten files.
+
+Per-recipient outputs must not share a CEK, nonce schedule, ciphertext, or decryptable key wrapper. Possession of one recipient's key must not grant access to another recipient's file.
+
+### 5.5 Recipient identity model
+
+Do not conflate the Majik Key account fingerprint with a KEM public-key fingerprint. The current Majik Key account fingerprint identifies the X25519 account key.
+
+V4 metadata distinguishes:
+
+- Account identity fingerprint.
+- Account identity public key/address.
+- Selected KEM algorithm/key identifier.
+- Fingerprint of the actual selected KEM public key.
+- KEM encapsulation and wrapped CEK.
+
+Fingerprint derivation must be domain-separated and include the algorithm identifier and raw key bytes. A per-recipient container must not reveal the rest of the distribution's recipient list.
+
+## 6. Legacy reading and migration
+
+Legacy format handlers are read/decrypt handlers, not V4 writer shortcuts.
+
+| Version | Current role | Required 2.0.0 SDK behavior |
+|---|---|---|
+| V1 | Legacy JSON | Parse and decrypt |
+| V2 | Whole-buffer JSON | Parse and decrypt |
+| V3 | Chunked JSON | Parse and decrypt |
+| V4 | CBOR | Parse, encrypt, decrypt, and export |
+
+Migration flow:
+
+1. Detect the exact declared MJKB version.
+2. Decode only that version's structure.
+3. Decrypt with the version-specific algorithm and key-recovery rules.
+4. Validate legacy authentication/integrity conditions.
+5. Normalize safe metadata into the current model.
+6. Re-encrypt recovered plaintext with the current V4 suite and selected recipient mode.
+7. Preserve source-format metadata and original content hash as provenance.
+8. Preserve legacy signature evidence as evidence about legacy bytes; optionally create a new signature over V4 when a signing key is available.
+
+Parse-only operations cannot produce a new encrypted file. Migration must not be silently attempted when the required private key is unavailable.
+
+## 7. Public API direction
+
+Preserve existing V1 SDK call sites through the transition, but introduce clear V4 concepts.
+
+- MajikFile.create(options): V4 shared output by default in the 2.0.0 release.
+- MajikFile.createDistribution({ ..., mode: "shared" | "per-recipient" }): typed distribution result.
+- MajikFile.migrate({ source, identity, recipients?, mode? }): legacy decrypt-and-re-encrypt.
+- MajikFile.inspect(source): version, suite, recipient, and size inspection without decryption.
+- Version-specific namespaces for explicit legacy access.
+
+The existing single-file create() return type must not be changed casually. Distribution uses a separate typed result so existing consumers do not unexpectedly receive arrays.
+
+Signature integration is tracked separately from file encryption. The dependency foundation PR uses the explicit Majik Signature V1 handler to preserve the current synchronous Majik File signature API and V1 persisted records. V2 signature attachment/verification requires a deliberate follow-up adapter and explicit async API design.
+
+## 8. CLI plan
+
+Use Commander and follow the majik-key / majik-signature CLI architecture. The CLI is a thin I/O layer over the public SDK.
+
+Executable: mjfile
+
+| Command | Purpose |
+|---|---|
+| encrypt | Encrypt input using shared or per-recipient mode |
+| decrypt | Decrypt V1–V4 using a selected Majik Key |
+| inspect | Display format, suite, metadata, and recipients |
+| validate | Validate structure and authenticated container completion |
+| migrate | Decrypt a legacy file and export V4 |
+| algorithms | List registered KEM, AEAD, KDF, hash, compression, and suite IDs |
+
+Requirements:
+
+- Separate CLI core operations from Commander command registration.
+- Support human-readable output and machine-readable JSON.
+- Never put passphrases in command-line arguments.
+- Support hidden prompts and safe stdin/environment workflows.
+- Keep binary output separate from diagnostics.
+- Prevent path traversal, unsafe names, and accidental overwrites.
+- Return documented exit codes.
+- Test CLI independently from crypto handlers.
+- Do not implement cryptographic algorithms in the CLI.
+
+## 9. Proposed source organization
+
+The target layout is protocol-first. Exact filenames may change as implementation contracts mature, but protocol ownership and separation must remain.
+
+~~~text
+src/
+├── core/
+│   ├── cbor/
+│   ├── crypto/
+│   │   ├── kem/
+│   │   ├── encryption/
+│   │   ├── kdf/
+│   │   ├── hash/
+│   │   └── suites/
+│   ├── compressor/
+│   ├── streaming/
+│   ├── security/
+│   ├── types.ts
+│   └── validator.ts
+├── protocol/
+│   ├── protocol-handler.ts
+│   ├── protocol-dispatcher.ts
+│   ├── v1/
+│   ├── v2/
+│   ├── v3/
+│   └── v4/
+├── distribution/
+├── cli-core/
+├── cli.ts
+├── majik-file.ts
+└── index.ts
+~~~
+
+Legacy modules are moved only when their ownership is clear and their fixture coverage exists. Refactoring must not change V1–V3 semantics.
+
+## 10. Test and security gates
+
+No protocol milestone is complete without:
+
+- Frozen binary fixtures for V1, V2, and V3 from real historical files.
+- Positive and negative legacy decryption tests.
+- V4 deterministic CBOR vectors shared between TypeScript and Rust.
+- KEM known-answer tests and malformed key/encapsulation tests.
+- HKDF vectors, output-length checks, and domain-separation tests.
+- AEAD known-answer tests, invalid tag tests, and AAD tamper tests.
+- Nonce uniqueness and counter-overflow tests.
+- Chunk ordering, truncation, duplication, manifest tamper, and trailing-data tests.
+- Recipient isolation and incorrect-key tests for both modes.
+- Per-recipient output cardinality and recipient mapping tests.
+- Migration round-trip tests for every legacy version.
+- Resource limits for container size, chunk count, recipient count, compression ratio, and CBOR depth.
+- Cancellation, interrupted writer, partial output cleanup, and bounded-memory tests.
+- Typecheck, unit tests, build, CLI tests, and cross-language compatibility CI.
+
+Cryptographic handler registration is not proof of security by itself. Every suite and key schedule requires review before it is enabled for writing.
+
+## 11. TypeScript / Rust parity
+
+The MJKB protocol is language-neutral. TypeScript is the reference implementation for the proposed format, but Rust is a release gate, not a later compatibility enhancement.
+
+1. Freeze V1–V3 behavior and fixtures.
+2. Approve V4 specification and identifiers.
+3. Implement TypeScript V4 encoding, decoding, encryption, and decryption.
+4. Generate deterministic test vectors and fixture binaries.
+5. Implement the same protocol in Rust.
+6. Run both implementations against the same fixtures and vectors.
+7. Confirm identical recipient behavior, chunk semantics, CBOR encoding, and failure conditions.
+8. Release matching 2.0.0 package/crate lines only after parity gates pass.
+
+## 12. Milestones
+
+| Phase | Deliverable | Status |
+|---|---|---|
+| 0 | Architecture plan, living checklist, dependency baseline, CI runtime alignment | In progress in foundation PR |
+| 1 | Freeze V1–V3 fixtures; approve handler interfaces and V4 identifiers | Planned |
+| 2 | Extract versioned protocol handlers without changing legacy behavior | Planned |
+| 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Planned |
+| 4 | Implement deterministic CBOR and MJKB V4 shared protocol | Planned |
+| 5 | Implement independent per-recipient encryption and distribution manifests | Planned |
+| 6 | Add migration APIs and versioned package exports | Planned |
+| 7 | Add Commander CLI and CLI-core operations | Planned |
+| 8 | Complete Rust V4 parity and shared vectors | Planned |
+| 9 | Security review, large-file/performance hardening, documentation, release rehearsal | Planned |
+| 10 | Publish TypeScript and Rust 2.0.0 | Planned |
+
+## 13. Dependency and release policy
+
+- Every PR that changes dependencies must check the latest stable, compatible release at the time of the PR.
+- Update package.json and package-lock.json in the same PR.
+- Do not install prereleases unless a milestone explicitly approves them.
+- Review breaking changes in crypto primitives and transitive packages; latest does not override compatibility or security review.
+- Record exceptions and why an older version remains.
+- Do not bump the Majik File package version merely for dependency updates on the planning branch.
+- The foundation PR aligns Majik Key, Majik Signature, Noble PQ, StableLib SHA-256, and Node types with current Majik ecosystem manifests. TypeScript and Vitest were already at the inspected current stable versions.
+- The structured-zstd package remains at the existing 0.4.4 line pending a clean registry and API compatibility confirmation. Do not downgrade it based only on conflicting registry metadata.
+- Commander and CBOR dependencies are added with the CLI/CBOR implementation phase, not preemptively in the planning-only foundation.
+
+## 14. Per-PR maintenance rule
+
+Every PR must do the following when applicable:
+
+1. Update IMPLEMENTATION_CHECKLIST.md with completed work and remaining tasks.
+2. Update this master plan if architecture, phase, version, algorithm, compatibility, or release decisions change.
+3. Update the relevant protocol specification before or with implementation changes.
+4. Add or update tests and fixtures that prove the change.
+5. Record dependency changes and exceptions.
+6. State explicitly when a feature is planned but not implemented.
+
+Do not mark a task complete because code was drafted. It is complete only when tests, docs, and required cross-language gates pass.
+
+## 15. Decision log
+
+| Date | Decision | Rationale |
+|---|---|---|
+| 2026-12-13 | MJKB V4 is the target binary protocol for Majik File 2.0.0 | Separates the next container generation from current V3 |
+| 2026-12-13 | KEMHandler and EncryptionHandler are core contracts | Enables algorithm agility without rewriting protocol orchestration |
+| 2026-12-13 | Add KeyDerivationHandler and a crypto-suite registry | Avoids direct KEM-secret use and enforces reviewed combinations |
+| 2026-12-13 | Shared and per-recipient encryption are separate modes | Preserves group sharing and adds independent recipient artifacts |
+| 2026-12-13 | V1–V3 readers remain first-class compatibility code | Existing encrypted data must remain decryptable |
+| 2026-12-13 | CBOR V4 is deterministic and uses native byte strings | Enables stable TypeScript/Rust wire compatibility |
+| 2026-12-13 | Majik File keeps Signature V1 behavior during dependency foundation | Avoids silently changing synchronous verification semantics |
+
+New decisions must be added here rather than silently changing earlier commitments.
