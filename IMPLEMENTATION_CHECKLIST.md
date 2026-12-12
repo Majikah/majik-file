@@ -256,3 +256,4 @@ Copy this into every implementation PR and update it before merge:
 | PR | Date | Summary | Status |
 |---|---|---|---|
 | [PR #3](https://github.com/Majikah/majik-file/pull/3) | 2026-12-13 | Architecture baseline, dependency alignment, explicit Signature V1 compatibility, CI runtime alignment, living plan/checklist, and V4 proposal | Merged — all required CI and security checks passed |
+| [PR #4](https://github.com/Majikah/majik-file/pull/4) | 2026-12-13 | KEMHandler, EncryptionHandler, KeyDerivationHandler and CryptoSuite contracts; V1/V2 compatibility tests; fixture provenance policy and V4 security review checklist | Open — draft; CI pending |
