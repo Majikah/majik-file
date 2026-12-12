@@ -36,13 +36,13 @@ import {
 import {
   encodeMjkb,
   decodeMjkb,
+  isMjkbGroupPayload,
 } from "./core/mjkb-codec.js";
 import {
   CompressionLevel,
   MajikCompressor,
   ZSTD_CODEC,
 } from "./core/compressor/majik-compressor.js";
-import { isMjkbGroupPayload } from "./core/mjkb-codec.js";
 import { encryptBytesToMjkbV3 } from "./core/streaming.js";
 import { decryptMjkbWithProtocol } from "./protocol/protocol-dispatcher.js";
 import type {
@@ -748,25 +748,15 @@ export class MajikFile {
 
   /**
    * Core decrypt routine shared by decrypt() and decryptWithMetadata().
-   * Decodes the .mjkb binary, recovers the AES key (single or group path),
-   * authenticates + decrypts, and decompresses using the `z` flag when
-   * present (v2) or the mime-only fallback policy for legacy v1 binaries.
-   * The algorithm used to decompress is resolved via `payload.ca` (v2,
-   * only when present) or defaults to zstd — see
-   * _resolveDecompressionCodec(). `options.compressors` only matters when
-   * `ca` names something other than the built-in zstd codec.
+   * It validates the input identity, strips an optional MJKS trailer, and
+   * delegates to the handler selected by the declared MJKB version.
+   * V1/V2 whole-buffer decryption and V3 streaming decryption live in their
+   * version-specific protocol handlers.
    *
-   * Zeroization: the derived AES key is wiped in a `finally` immediately
-   * after the decrypt attempt, regardless of success. If decompression
-   * runs, the pre-decompression compressed buffer is wiped once the final
-   * plaintext exists — it's a redundant copy of sensitive data at that point.
-   *
-   * Note: ML-KEM decapsulation NEVER throws on a wrong key — it returns a
-   * garbage shared secret. AES-GCM authentication catches this silently
-   * (aesGcmDecrypt returns null), surfaced here as decryptionFailed().
-   *
-   * @throws MajikFileError.unsupportedCompressionAlg if the payload names
-   *         a compression algorithm not found in `options.compressors`.
+   * The selected handler owns legacy key recovery, authentication,
+   * compression semantics, and zeroization. A parse, authentication, or
+   * decompression failure is terminal; the dispatcher never tries another
+   * protocol version.
    */
   private static async _decryptCore(
     source: Blob | Uint8Array | ArrayBuffer,
