@@ -65,7 +65,7 @@ export interface DecryptCompressionOptions {
  */
 export interface MajikFileEncryptionIdentity {
   publicKey: MajikKeyAddress;
-  /** Base64 SHA-256 of the ML-KEM public key — used to identify key entries. */
+  /** Majik Key account fingerprint (currently the SHA-256 fingerprint of its X25519 public key); not an ML-KEM public-key fingerprint. */
   fingerprint: MajikKeyFingerprint;
   /** ML-KEM-768 public key (1184 bytes) — used during encryption. */
   mlKemPublicKey: MLKEM768RawPublicKey;
@@ -86,7 +86,7 @@ export interface MajikFileIdentity extends MajikFileEncryptionIdentity {
  * secret key never leaves the recipient's device.
  */
 export interface MajikFileRecipient {
-  /** Base64 SHA-256 of the ML-KEM public key — used to locate the key entry on decrypt. */
+  /** Majik Key account fingerprint used to identify the recipient in legacy MJKB entries; not an ML-KEM public-key fingerprint. */
   fingerprint: MajikKeyFingerprint;
   publicKey: MajikKeyAddress;
   /** ML-KEM-768 public key (1184 bytes). */
@@ -110,6 +110,7 @@ export type MajikFileDecryptIdentity =
  * encryptedAesKey = groupAesKey XOR mlKemSharedSecret (32-byte XOR one-time-pad).
  */
 export interface MajikFileGroupKey {
+  /** Legacy Majik Key account fingerprint used to locate this recipient entry. */
   fingerprint: MajikKeyFingerprint;
   /** Base64-encoded ML-KEM-768 ciphertext (1088 bytes) for this recipient. */
   mlKemCipherText: string;
