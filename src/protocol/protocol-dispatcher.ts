@@ -20,7 +20,7 @@ import type {
   DecodedMjkb,
 } from "../core/types.js";
 
-const protocolHandlers: ReadonlyMap<number, ProtocolHandler> = new Map([
+const protocolHandlers: ReadonlyMap<number, ProtocolHandler> = new Map<number, ProtocolHandler>([
   [MJKB_VERSION_LEGACY, mjkbV1ProtocolHandler],
   [MJKB_VERSION_V2, mjkbV2ProtocolHandler],
   [MJKB_VERSION, mjkbV3ProtocolHandler],
