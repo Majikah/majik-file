@@ -4,7 +4,7 @@ import type {
 } from "../handler-types.js";
 
 /** Stable namespace for authenticated-encryption algorithm identifiers. */
-export type EncryptionAlgorithmId = \`aead:\${string}\`;
+export type EncryptionAlgorithmId = `aead:${string}`;
 
 /** Byte-size requirements for one authenticated-encryption algorithm. */
 export interface EncryptionHandlerSizes {

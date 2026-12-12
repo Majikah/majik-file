@@ -1,7 +1,7 @@
 import type { MaybePromise } from "../handler-types.js";
 
 /** Stable namespace for key-derivation algorithm identifiers. */
-export type KDFAlgorithmId = \`kdf:\${string}\`;
+export type KDFAlgorithmId = `kdf:${string}`;
 
 /** Explicit HKDF-style derivation inputs. */
 export interface KeyDerivationInput {

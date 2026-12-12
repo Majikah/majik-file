@@ -3,7 +3,7 @@ import type { EncryptionAlgorithmId } from "../encryption/handler.js";
 import type { KDFAlgorithmId } from "../kdf/handler.js";
 
 /** Stable namespace for reviewed, version-scoped cryptographic suites. */
-export type CryptoSuiteId = \`suite:\${string}\`;
+export type CryptoSuiteId = `suite:${string}`;
 
 /**
  * Immutable suite descriptor. This is a protocol-level combination, not an
