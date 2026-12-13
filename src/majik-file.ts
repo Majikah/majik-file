@@ -1798,6 +1798,18 @@ export class MajikFile {
         Number.MAX_SAFE_INTEGER,
       );
     }
+    const participants = targetInspection.recipients.map((recipient) => {
+      if (
+        typeof recipient.identityPublicKey !== "string" ||
+        recipient.identityPublicKey.trim().length === 0
+      ) {
+        secureFill(migrated.binary);
+        throw MajikFileError.formatError(
+          "MJKB V4 reconstruction is missing a recipient public identity",
+        );
+      }
+      return recipient.identityPublicKey;
+    });
     const header = parseMjkbV4Header(migrated.binary.subarray(0, 21));
     const now = new Date().toISOString();
     const v4Json: MajikFileJSON = {
@@ -1811,9 +1823,7 @@ export class MajikFile {
       encryption_iv: Array.from(header.nonceBase)
         .map((byte) => byte.toString(16).padStart(2, "0"))
         .join(""),
-      participants: targetInspection.recipients.map(
-        (recipient) => recipient.identityPublicKey,
-      ),
+      participants,
       kem_alg: CRYPTO_SUITE.kemAlg,
       cipher_alg: CRYPTO_SUITE.cipherAlg,
       last_update: now,

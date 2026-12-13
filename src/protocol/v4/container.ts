@@ -34,6 +34,7 @@ import {
 } from "./stream.js";
 import {
   MjkbV4RecipientKeyHandler,
+  type MjkbV4DecryptIdentity,
   type MjkbV4RecipientKeyEnvelope,
 } from "./recipient-key-handler.js";
 
