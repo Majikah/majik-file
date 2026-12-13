@@ -7,7 +7,11 @@ import {
 import { MajikFileError } from "../../error.js";
 import { assertByteArray } from "../registry-utils.js";
 import { secureFill } from "../zeroize.js";
-import type { KEMHandler } from "./handler.js";
+import type {
+  KEMDecapsulateInput,
+  KEMEncapsulateInput,
+  KEMHandler,
+} from "./handler.js";
 
 const definition = KEY_ALGORITHMS[KeyId.ML_KEM_768];
 
@@ -29,7 +33,7 @@ export const ML_KEM_768_HANDLER: KEMHandler<typeof KeyId.ML_KEM_768> =
       sharedSecret: 32,
     }),
 
-    encapsulate({ publicKey }) {
+    encapsulate({ publicKey }: KEMEncapsulateInput) {
       assertByteArray(publicKey, "ML-KEM-768 publicKey");
       if (publicKey.byteLength !== 1184) {
         throw MajikFileError.invalidInput(
@@ -58,7 +62,7 @@ export const ML_KEM_768_HANDLER: KEMHandler<typeof KeyId.ML_KEM_768> =
       };
     },
 
-    decapsulate({ encapsulation, secretKey }) {
+    decapsulate({ encapsulation, secretKey }: KEMDecapsulateInput) {
       assertByteArray(encapsulation, "ML-KEM-768 encapsulation");
       assertByteArray(secretKey, "ML-KEM-768 secretKey");
       if (encapsulation.byteLength !== 1088) {
