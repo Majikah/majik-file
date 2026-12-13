@@ -1126,7 +1126,7 @@ export class MajikFile {
    *
    * V1/V2 are single-message AES-GCM containers and use the bounded in-memory
    * migration path. If a V1/V2 source exceeds maxInMemoryBytes, this method
-   * rejects it rather than attempting an unauthenticated streaming fallback.
+   * rejects it rather than attempting a streaming implementation for a single-message AEAD format.
    * V3 inputs may use the authenticated streaming migration path when they
    * exceed the threshold. Recoverable allocation failures may retry through
    * V3 streaming only.
