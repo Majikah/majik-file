@@ -124,8 +124,8 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Define account identity versus KEM public-key fingerprint semantics.
 - [x] Define exact KEM fingerprint, HKDF salt/info, wrapper AAD, metadata digest, chunk AAD, and manifest AAD transcripts.
 - [x] Define CEK lifecycle, recipient wrapping, nonce schedule, record framing, and final manifest.
-- [ ] Review and merge the normative wire specification PR.
-- [ ] Add executable TypeScript known-answer vectors for all wire and cryptographic transcripts.
+- [x] Review and merge the normative wire specification PR (#7).
+- [x] Add executable TypeScript known-answer vectors for deterministic CBOR and cryptographic transcripts (PRs #8 and #9).
 - [ ] Add matching Rust vectors and prove byte-for-byte CBOR/transcript parity.
 
 ### Cryptographic transcript primitives (PR #9)
@@ -139,6 +139,16 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Add fixed known-answer vectors for every transcript and nonce boundary.
 - [ ] Generate the same transcript vectors in Rust and prove byte-for-byte parity.
 
+### Envelope header and record framing (PR #10)
+
+- [x] Encode and parse the fixed 21-byte V4 header with bounded big-endian payload length.
+- [x] Encode and parse the complete header plus deterministic-CBOR schema-1 metadata block.
+- [x] Encode and parse 13-byte data/manifest record headers and complete individual records.
+- [x] Enforce ciphertext length bounds, consecutive data counters, full-sized non-final chunks, and manifest counter/cardinality rules.
+- [x] Require a mandatory final manifest, including zero-chunk empty-file framing; reject post-manifest records and EOF before the manifest.
+- [ ] Authenticate/decrypt records and validate the encrypted manifest (future stream implementation; not part of PR #10).
+- [ ] Add equivalent Rust header, record, and sequence validation with shared vectors.
+
 ### TypeScript CBOR and shared-mode implementation
 
 - [x] Implement the restricted deterministic-CBOR encoder/decoder for unsigned integers, byte/text strings, arrays, integer-keyed maps, booleans, and null.
@@ -149,7 +159,8 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Add independent full-payload and cryptographic transcript vectors, then matching Rust vectors.
 - [ ] Encode cryptographic fields as native CBOR byte strings in the V4 writer.
 - [ ] Enforce caller-configured input size, output size, and stream limits in the V4 reader/writer.
-- [ ] Implement V4 header parser/writer.
+- [x] Implement the fixed 21-byte V4 header encoder/parser and strict metadata-block codec (PR #10).
+- [x] Implement the 13-byte record-header codec, complete-record framing helpers, and ordered record-sequence validator (PR #10).
 - [ ] Resolve the exact suite identifier through CryptoSuiteRegistry and reject unknown or mismatched components.
 - [ ] Implement recipient KEM encapsulation.
 - [ ] Derive recipient-specific wrapping keys with HKDF.
@@ -293,4 +304,8 @@ Copy this into every implementation PR and update it before merge:
 | [PR #3](https://github.com/Majikah/majik-file/pull/3) | 2026-12-13 | Architecture baseline, dependency alignment, explicit Signature V1 compatibility, CI runtime alignment, living plan/checklist, and V4 proposal | Merged — all required CI and security checks passed |
 | [PR #4](https://github.com/Majikah/majik-file/pull/4) | 2026-12-13 | KEMHandler, EncryptionHandler, KeyDerivationHandler and CryptoSuiteV4 contracts; V1/V2 compatibility tests; fixture provenance policy and V4 security review checklist | Merged — Node 22/24 CI, CodeQL, and Socket checks passed; historical fixtures remain outstanding |
 | [PR #5](https://github.com/Majikah/majik-file/pull/5) | 2026-12-13 | Explicit V1/V2/V3 protocol handlers and dispatcher; facade delegation; version-routing, unknown-version, and no-fallback tests | Merged — Node 22/24 typecheck, lint, 86 tests, and build passed; CodeQL analyses passed; historical fixtures remain outstanding |
-| [PR #6](https://github.com/Majikah/majik-file/pull/6) | 2026-12-13 | ML-KEM-768, AES-256-GCM and HKDF-SHA-256 adapters; immutable KEM/AEAD/KDF/compression/suite registries; MajikHash reuse; known-answer and tamper tests | Draft — Node 22/24 typecheck, lint, crypto tests and build passed; CodeQL JavaScript/TypeScript and Actions analyses passed; legacy historical fixtures remain outstanding |
+| [PR #6](https://github.com/Majikah/majik-file/pull/6) | 2026-12-13 | ML-KEM-768, AES-256-GCM and HKDF-SHA-256 adapters; immutable KEM/AEAD/KDF/compression/suite registries; MajikHash reuse; known-answer and tamper tests | Merged |
+| [PR #7](https://github.com/Majikah/majik-file/pull/7) | 2026-12-13 | Frozen MJKB V4 wire specification: deterministic CBOR schema 1, header, transcripts, record framing, chunk rules, and encrypted final manifest | Merged |
+| [PR #8](https://github.com/Majikah/majik-file/pull/8) | 2026-12-13 | Restricted deterministic-CBOR codec and strict schema-1 payload encoder/decoder with canonicality and negative tests | Merged |
+| [PR #9](https://github.com/Majikah/majik-file/pull/9) | 2026-12-13 | V4 cryptographic transcript helpers and fixed known-answer vectors for KEM fingerprint, HKDF, wrapper AAD, metadata digest, chunk/manifest AAD, and nonce derivation | Merged — main CI passed |
+| [PR #10](https://github.com/Majikah/majik-file/pull/10) | 2026-12-13 | V4 21-byte envelope header and CBOR metadata codec; 13-byte record framing, complete-record parser, and strict record-sequence validator | Draft — CI pending |
