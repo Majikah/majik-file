@@ -53,16 +53,27 @@ describe("CLI bounded file I/O", () => {
     await expect(readBytes(path, 4)).rejects.toThrow(/in-memory limit/);
   });
 
-  it("publishes a complete output atomically with owner-only permissions", async () => {
+  it("publishes a complete output atomically", async () => {
     const path = join(directory, "output.bin");
     const output = await createAtomicFileOutput(path, false);
     await output.write(Uint8Array.of(9, 8, 7));
     await output.commit();
 
     expect(await readFile(path)).toEqual(Buffer.from([9, 8, 7]));
-    const info = await stat(path);
-    expect(info.mode & 0o777).toBe(0o600);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "creates output with owner-only POSIX permissions",
+    async () => {
+      const path = join(directory, "owner-only.bin");
+      const output = await createAtomicFileOutput(path, false);
+      await output.write(Uint8Array.of(9, 8, 7));
+      await output.commit();
+
+      const info = await stat(path);
+      expect(info.mode & 0o777).toBe(0o600);
+    },
+  );
 
   it("does not replace an existing file without explicit overwrite", async () => {
     const path = join(directory, "existing.bin");
