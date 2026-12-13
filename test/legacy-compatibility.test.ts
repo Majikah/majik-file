@@ -18,6 +18,10 @@ import type {
 import type { MajikKey } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto";
 import {
+  decryptMjkbWithProtocol,
+  parseMjkbWithProtocol,
+} from "../src/protocol/protocol-dispatcher";
+import {
   buildLegacyV1Group,
   buildLegacyV1Single,
 } from "./helpers/legacy-mjkb";
@@ -153,4 +157,58 @@ describe("MJKB legacy compatibility baseline", () => {
       120_000,
     );
   });
+  describe("versioned protocol dispatcher", () => {
+    it("parses and decrypts V1 through the V1 handler", async () => {
+      const binary = await buildLegacyV1Single(alice.encryptionIdentity, PLAINTEXT);
+      const parsed = parseMjkbWithProtocol(binary);
+      expect(parsed.version).toBe(MJKB_VERSION_LEGACY);
+      expect(parsed.decoded.version).toBe(MJKB_VERSION_LEGACY);
+      await expect(decryptMjkbWithProtocol(binary, alice.identity)).resolves.toMatchObject({ bytes: PLAINTEXT });
+    }, 120_000);
+
+    it("parses and decrypts V2 through the V2 handler", async () => {
+      const file = await MajikFile.createV2({
+        data: PLAINTEXT,
+        userId: "protocol-dispatcher-test",
+        identity: alice.identity,
+        recipients: [bob.recipient],
+        originalName: "dispatcher-v2.txt",
+        mimeType: "text/plain",
+      });
+      const binary = file.toBinaryBytes();
+      const parsed = parseMjkbWithProtocol(binary);
+      expect(parsed.version).toBe(MJKB_VERSION_V2);
+      expect(parsed.decoded.version).toBe(MJKB_VERSION_V2);
+      await expect(decryptMjkbWithProtocol(binary, bob.identity)).resolves.toMatchObject({ bytes: PLAINTEXT });
+    }, 120_000);
+
+    it("parses and decrypts V3 through the streaming V3 handler", async () => {
+      const file = await MajikFile.create({
+        data: PLAINTEXT,
+        userId: "protocol-dispatcher-test",
+        identity: alice.identity,
+        originalName: "dispatcher-v3.txt",
+        mimeType: "text/plain",
+      });
+      const binary = file.toBinaryBytes();
+      const parsed = parseMjkbWithProtocol(binary);
+      expect(parsed.version).toBe(3);
+      expect(parsed.decoded.version).toBe(3);
+      await expect(decryptMjkbWithProtocol(binary, alice.identity)).resolves.toMatchObject({ bytes: PLAINTEXT });
+    }, 120_000);
+
+    it("rejects unknown declared versions without trying a legacy reader", () => {
+      const unsupported = new Uint8Array([0x4d, 0x4a, 0x4b, 0x42, 0x7f]);
+      expect(() => parseMjkbWithProtocol(unsupported)).toThrow(
+        /Unsupported \.mjkb binary version: 127/,
+      );
+    });
+
+    it("does not retry another protocol after a declared V1 authentication failure", async () => {
+      const binary = await buildLegacyV1Single(alice.encryptionIdentity, PLAINTEXT);
+      binary[binary.length - 1] ^= 0xff;
+      await expect(decryptMjkbWithProtocol(binary, alice.identity)).rejects.toThrow(/Decryption failed/);
+    }, 120_000);
+  });
+
 });

@@ -1,6 +1,5 @@
 import {
   aesGcmEncrypt,
-  aesGcmDecrypt,
   generateRandomBytes,
   mlKemEncapsulate,
 } from "./core/crypto/crypto-provider.js";
@@ -37,22 +36,15 @@ import {
 import {
   encodeMjkb,
   decodeMjkb,
-  resolveAesKeyFromPayload,
+  isMjkbGroupPayload,
 } from "./core/mjkb-codec.js";
 import {
   CompressionLevel,
   MajikCompressor,
   ZSTD_CODEC,
 } from "./core/compressor/majik-compressor.js";
-import {
-  isMjkbGroupPayload,
-  hasCompressionFlag,
-  hasCompressionAlg,
-} from "./core/mjkb-codec.js";
-import {
-  encryptBytesToMjkbV3,
-  decryptMjkbV3ToBuffer,
-} from "./core/streaming.js";
+import { encryptBytesToMjkbV3 } from "./core/streaming.js";
+import { decryptMjkbWithProtocol } from "./protocol/protocol-dispatcher.js";
 import type {
   MajikFileJSON,
   MajikFileCreateOptions,
@@ -147,8 +139,8 @@ import {
  *   decrypt reads it directly instead of re-deriving a policy decision from
  *   context, which is what made the pre-refactor binary format secretly
  *   depend on a messaging-specific concept (FileContext). v1 binaries
- *   (which used `c` instead of `z`) remain readable — see decodeMjkb() and
- *   _decryptCore()'s legacy fallback. An optional `ca` field alongside `z`
+ *   (which used `c` instead of `z`) remain readable through the explicit
+ *   V1 protocol handler. An optional `ca` field alongside `z`
  *   names the compression algorithm when it isn't the built-in zstd
  *   default (see CompressionCodec, ZSTD_CODEC, COMPRESSION_SUITE) —
  *   absent `ca` always means zstd, so every binary produced before
@@ -755,49 +747,16 @@ export class MajikFile {
   // ── DECRYPT (static) ──────────────────────────────────────────────────────
 
   /**
-   * Resolve which CompressionCodec's decompress() to call for a given
-   * payload's algorithm tag.
-   *
-   *   - `alg === COMPRESSION_SUITE.alg` ("zstd", including every payload
-   *     that predates CompressionCodec and has no `ca` at all) → always
-   *     ZSTD_CODEC. This path never needs `options` — the built-in codec
-   *     is never looked up in the caller-supplied list.
-   *   - Anything else → searched for in `options.compressors` by `alg`.
-   *     Not found → MajikFileError.unsupportedCompressionAlg(alg), since
-   *     silently falling back to zstd would corrupt the output rather
-   *     than fail loudly.
-   */
-  private static _resolveDecompressionCodec(
-    alg: string,
-    options?: DecryptCompressionOptions,
-  ): CompressionCodec {
-    if (alg === COMPRESSION_SUITE.alg) return ZSTD_CODEC;
-    const match = options?.compressors?.find((c) => c.alg === alg);
-    if (!match) throw MajikFileError.unsupportedCompressionAlg(alg);
-    return match;
-  }
-
-  /**
    * Core decrypt routine shared by decrypt() and decryptWithMetadata().
-   * Decodes the .mjkb binary, recovers the AES key (single or group path),
-   * authenticates + decrypts, and decompresses using the `z` flag when
-   * present (v2) or the mime-only fallback policy for legacy v1 binaries.
-   * The algorithm used to decompress is resolved via `payload.ca` (v2,
-   * only when present) or defaults to zstd — see
-   * _resolveDecompressionCodec(). `options.compressors` only matters when
-   * `ca` names something other than the built-in zstd codec.
+   * It validates the input identity, strips an optional MJKS trailer, and
+   * delegates to the handler selected by the declared MJKB version.
+   * V1/V2 whole-buffer decryption and V3 streaming decryption live in their
+   * version-specific protocol handlers.
    *
-   * Zeroization: the derived AES key is wiped in a `finally` immediately
-   * after the decrypt attempt, regardless of success. If decompression
-   * runs, the pre-decompression compressed buffer is wiped once the final
-   * plaintext exists — it's a redundant copy of sensitive data at that point.
-   *
-   * Note: ML-KEM decapsulation NEVER throws on a wrong key — it returns a
-   * garbage shared secret. AES-GCM authentication catches this silently
-   * (aesGcmDecrypt returns null), surfaced here as decryptionFailed().
-   *
-   * @throws MajikFileError.unsupportedCompressionAlg if the payload names
-   *         a compression algorithm not found in `options.compressors`.
+   * The selected handler owns legacy key recovery, authentication,
+   * compression semantics, and zeroization. A parse, authentication, or
+   * decompression failure is terminal; the dispatcher never tries another
+   * protocol version.
    */
   private static async _decryptCore(
     source: Blob | Uint8Array | ArrayBuffer,
@@ -810,46 +769,7 @@ export class MajikFile {
       const raw = MajikFile.stripMjksTrailer(
         await normaliseToUint8ArrayAsync(source),
       );
-      if (raw.length >= 5 && raw[4] === 0x03) {
-        const streamed = await decryptMjkbV3ToBuffer(raw, resolved);
-        return { bytes: streamed.bytes, payload: streamed.result.payload };
-      }
-
-      const { iv, payload, ciphertext } = decodeMjkb(raw);
-
-      const aesKey = resolveAesKeyFromPayload(payload, resolved);
-      let decrypted: Uint8Array | null;
-      try {
-        decrypted = aesGcmDecrypt(aesKey, iv, ciphertext);
-      } finally {
-        secureFill(aesKey);
-      }
-
-      if (!decrypted) {
-        throw MajikFileError.decryptionFailed(
-          "Decryption failed — wrong key or corrupted .mjkb file",
-        );
-      }
-
-      const shouldDecompress = hasCompressionFlag(payload)
-        ? payload.z
-        : shouldCompressMime(payload.m); // legacy v1 fallback — mime-only, no context needed
-
-      let bytes: Uint8Array;
-      if (shouldDecompress) {
-        const alg = hasCompressionAlg(payload)
-          ? payload.ca
-          : COMPRESSION_SUITE.alg; // v1, or v2 without ca — both mean "zstd"
-        const codec = MajikFile._resolveDecompressionCodec(alg, options);
-        bytes = await codec.decompress(decrypted);
-        // `decrypted` (the compressed intermediate) is now a redundant copy
-        // of sensitive content once `bytes` holds the decompressed result.
-        secureFill(decrypted);
-      } else {
-        bytes = decrypted;
-      }
-
-      return { bytes, payload };
+      return await decryptMjkbWithProtocol(raw, resolved, options);
     } catch (err) {
       if (err instanceof MajikFileError) throw err;
       throw MajikFileError.decryptionFailed("File decryption failed", err);

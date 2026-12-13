@@ -77,16 +77,18 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 
 ## Phase 2 — Protocol scaffolding
 
-- [ ] Introduce ProtocolHandler contract.
-- [ ] Introduce explicit protocol dispatcher.
-- [ ] Extract V1 structural reader and decryptor without changing bytes or outputs.
-- [ ] Extract V2 structural reader and decryptor without changing bytes or outputs.
-- [ ] Extract V3 structural reader and streaming decryptor without changing bytes or outputs.
-- [ ] Preserve explicit V2 compatibility writer if required by consumers.
-- [ ] Add protocol version namespaces and public exports.
-- [ ] Ensure unknown versions fail closed.
-- [ ] Ensure decryption failure never triggers retry under an older version.
-- [ ] Run all frozen legacy fixtures through the dispatcher.
+### Versioned handlers and dispatcher (PR #5)
+- [x] Introduce the ProtocolHandler contract with parse and decrypt operations.
+- [x] Introduce an explicit version-byte dispatcher for V1, V2, and V3.
+- [x] Add a version-scoped V1 structural/decryption handler while retaining the shared binary-header codec.
+- [x] Add a version-scoped V2 structural/decryption handler while retaining the explicit compatibility writer.
+- [x] Add a version-scoped V3 parser and streaming-decryption handler.
+- [x] Preserve the explicit V2 compatibility writer.
+- [x] Add V1/V2/V3 protocol namespaces and public dispatcher exports.
+- [x] Ensure unknown versions and malformed magic fail closed.
+- [x] Ensure a handler's parse or authentication failure never triggers another version handler.
+- [x] Route runtime-generated V1/V2/V3 compatibility cases through the dispatcher.
+- [ ] Run provenance-backed frozen V1/V2/V3 historical fixtures through the dispatcher; these binaries have not yet been supplied.
 
 ## Phase 3 — Crypto handler registry
 
@@ -256,4 +258,5 @@ Copy this into every implementation PR and update it before merge:
 | PR | Date | Summary | Status |
 |---|---|---|---|
 | [PR #3](https://github.com/Majikah/majik-file/pull/3) | 2026-12-13 | Architecture baseline, dependency alignment, explicit Signature V1 compatibility, CI runtime alignment, living plan/checklist, and V4 proposal | Merged — all required CI and security checks passed |
-| [PR #4](https://github.com/Majikah/majik-file/pull/4) | 2026-12-13 | KEMHandler, EncryptionHandler, KeyDerivationHandler and CryptoSuiteV4 contracts; V1/V2 compatibility tests; fixture provenance policy and V4 security review checklist | Open — draft; Node 22/24 CI, CodeQL, and Socket checks passed; historical fixtures remain outstanding |
+| [PR #4](https://github.com/Majikah/majik-file/pull/4) | 2026-12-13 | KEMHandler, EncryptionHandler, KeyDerivationHandler and CryptoSuiteV4 contracts; V1/V2 compatibility tests; fixture provenance policy and V4 security review checklist | Merged — Node 22/24 CI, CodeQL, and Socket checks passed; historical fixtures remain outstanding |
+| [PR #5](https://github.com/Majikah/majik-file/pull/5) | 2026-12-13 | Explicit V1/V2/V3 protocol handlers and dispatcher; facade delegation; version-routing, unknown-version, and no-fallback tests | Draft — Node 22/24 typecheck, lint, 86 tests, and build passed; CodeQL JavaScript/TypeScript and Actions analyses passed; historical fixtures remain outstanding |
