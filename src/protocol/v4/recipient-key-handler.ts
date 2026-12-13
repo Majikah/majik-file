@@ -63,7 +63,11 @@ export interface MjkbV4PrepareSharedInput {
 }
 
 export interface MjkbV4RecipientKeyHandlerOptions {
-  /** Injectable CSPRNG adapter for conformance tests; production uses Web Crypto. */
+  /**
+   * Injectable CSPRNG adapter for conformance tests; production uses Web Crypto.
+   * It must return a fresh writable Uint8Array. Ownership transfers to this
+   * handler, which copies and immediately zeroizes the returned buffer.
+   */
   readonly randomBytes?: (length: number) => Uint8Array;
 }
 
@@ -261,7 +265,13 @@ export class MjkbV4RecipientKeyHandler {
         new TypeError("The configured CSPRNG returned an invalid byte length"),
       );
     }
-    return bytes.slice();
+    try {
+      return bytes.slice();
+    } finally {
+      // Production adapters return fresh allocations. Do not leave a second
+      // copy of randomly generated CEK bytes or other material reachable.
+      secureFill(bytes);
+    }
   }
 
   /** Prepare one CEK and an independently authenticated wrapper per participant. */

@@ -177,6 +177,27 @@ describe("MajikFile Class Unit Tests", () => {
     );
 
     it(
+      "enforces V4 in-memory plaintext limits before returning decrypted bytes",
+      async () => {
+        const plaintext = new Uint8Array(4096).fill(0x6d);
+        const file = await MajikFile.create({
+          data: plaintext,
+          userId: USER_ID,
+          identity: alice.identity,
+        });
+        const binary = file.toBinaryBytes();
+
+        await expect(
+          MajikFile.decrypt(binary, alice.identity, { maxBytes: 1024 }),
+        ).rejects.toThrow(/maxBytes/);
+        await expect(
+          MajikFile.decrypt(binary, alice.identity, { maxBytes: plaintext.byteLength }),
+        ).resolves.toEqual(plaintext);
+      },
+      CRYPTO_TIMEOUT,
+    );
+
+    it(
       "keeps V3 available only through its explicit compatibility writer",
       async () => {
         const legacy = await MajikFile.createV3({

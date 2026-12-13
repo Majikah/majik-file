@@ -84,6 +84,76 @@ describe("MJKB V4 recipient key orchestration", () => {
     expect(Array.from(prepared.contentKey).every((byte) => byte === 0)).toBe(true);
   });
 
+  it("zeroizes transient random-source buffers after cloning generated material", async () => {
+    const owner = makeIdentity("random-source-owner");
+    const allocated: Uint8Array[] = [];
+    let nextValue = 0x51;
+    const randomBytes = (length: number): Uint8Array => {
+      const bytes = new Uint8Array(length).fill(nextValue++);
+      allocated.push(bytes);
+      return bytes;
+    };
+    const testHandler = new MjkbV4RecipientKeyHandler({ randomBytes });
+    const prepared = await testHandler.prepareShared({ owner: owner.publicIdentity });
+
+    try {
+      expect(allocated).toHaveLength(3);
+      expect(allocated.every((bytes) => bytes.every((byte) => byte === 0))).toBe(true);
+      expect(prepared.containerId.every((byte) => byte === 0x51)).toBe(true);
+      expect(prepared.contentKey.every((byte) => byte === 0x52)).toBe(true);
+    } finally {
+      prepared.destroy();
+    }
+  });
+
+  it("hides ML-KEM implicit-rejection and wrapper failures behind one decryption error", async () => {
+    const owner = makeIdentity("implicit-rejection-owner");
+    const prepared = await handler.prepareShared({ owner: owner.publicIdentity });
+    const recipient = prepared.recipients[0]!;
+    try {
+      const tamperedWrapper = {
+        ...prepared,
+        recipients: [{
+          ...recipient,
+          wrapping: {
+            ...recipient.wrapping,
+            ciphertext: recipient.wrapping.ciphertext.slice(),
+          },
+        }],
+      };
+      tamperedWrapper.recipients[0]!.wrapping.ciphertext[0] ^= 0x01;
+
+      const invalidEncapsulation = {
+        ...prepared,
+        recipients: [{
+          ...recipient,
+          encapsulation: recipient.encapsulation.slice(),
+        }],
+      };
+      invalidEncapsulation.recipients[0]!.encapsulation[0] ^= 0x01;
+
+      const wrapperError = await handler.unwrapRecipient(
+        tamperedWrapper,
+        owner.fullIdentity,
+      ).then(() => null, (error: unknown) => error);
+      const decapsulationError = await handler.unwrapRecipient(
+        invalidEncapsulation,
+        owner.fullIdentity,
+      ).then(() => null, (error: unknown) => error);
+
+      expect(wrapperError).toMatchObject({
+        code: "DECRYPTION_FAILED",
+        message: "Unable to unwrap the MJKB V4 content key for this identity",
+      });
+      expect(decapsulationError).toMatchObject({
+        code: "DECRYPTION_FAILED",
+        message: (wrapperError as Error).message,
+      });
+    } finally {
+      prepared.destroy();
+    }
+  });
+
   it("rejects duplicate account identities and duplicate KEM public keys before wrapping", async () => {
     const owner = makeIdentity("owner");
     const another = makeIdentity("another");
