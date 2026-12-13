@@ -1,7 +1,6 @@
 import { SHA256 } from "@stablelib/sha256";
 import {
   MJKS_MAGIC,
-  MJKS_MAGIC_LEN,
   MJKS_OVERHEAD,
   MAX_FILE_SIZE_BYTES,
 } from "../../core/crypto/constants.js";
@@ -23,7 +22,6 @@ const MJKB_PREFIX_BYTES = 4 + 1 + 12 + 4;
 const MJKB_MAX_JSON_PAYLOAD_BYTES = 1024 * 1024;
 const V3_MANIFEST_TRAILER_BYTES = 4 + 56 + 16;
 const DEFAULT_MAX_SIGNATURE_BYTES = 1024 * 1024;
-const STREAM_HASH_SLICE_BYTES = 64 * 1024;
 
 export interface MajikFileV4MigrationSink {
   /**
