@@ -301,10 +301,10 @@ function validatePayload(payload: MjkbV4Payload): void {
       fail("Duplicate recipient identity fingerprint");
     }
     identityFingerprints.add(recipient.identityFingerprint);
-    const fingerprintHex = Array.from(
-      recipient.kemKeyFingerprint,
-      (byte) => byte.toString(16).padStart(2, "0"),
-    ).join("");
+    let fingerprintHex = "";
+    for (const byte of recipient.kemKeyFingerprint) {
+      fingerprintHex += byte.toString(16).padStart(2, "0");
+    }
     if (kemFingerprints.has(fingerprintHex)) {
       fail("Duplicate recipient KEM public-key fingerprint");
     }
