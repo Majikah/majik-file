@@ -8,6 +8,8 @@
 
 This document describes the proposed MJKB V4 contract. It is a design baseline for review and implementation, not a claim that V4 files can currently be generated or read.
 
+> **Normative wire contract:** The exact MJKB V4 header, deterministic CBOR schema, HKDF transcript, AAD bytes, nonce schedule, record framing, and final manifest are specified in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4_WIRE_SPEC.md). Once accepted, that document controls implementation; this proposal remains the architectural rationale and design history.
+
 ## 1. Goals
 
 - CBOR is the default binary payload encoding.
@@ -337,16 +339,10 @@ A V4 implementation is not release-ready until both SDKs pass the same fixtures:
 - Chunk and manifest vectors.
 - Identical behavior for malformed, tampered, truncated, and unsupported containers.
 
-## 15. Open decisions before freezing V4
+## 15. Wire decisions and deferred distribution work
 
-- Final exact header fields and whether the 21-byte V3 header is retained unchanged.
-- Numeric versus text CBOR labels for the fixed schema.
-- Exact deterministic CBOR profile and supported tags.
-- Final suite identifier grammar.
-- Exact HKDF salt/info encoding and key-wrap AAD byte serialization.
-- Maximum recipient count and maximum payload/manifest sizes.
-- Stream chunk size, nonce counter width, and final manifest wire layout.
-- Whether compressed bytes are produced once and fanned out or independently compressed in per-recipient mode; the selected model must preserve bounded memory and deterministic metadata.
-- Distribution manifest format and whether it becomes a separately versioned artifact.
+The wire decisions that were open in this proposal are now defined byte-for-byte in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4_WIRE_SPEC.md): the fixed 21-byte header, CBOR schema 1, deterministic encoding rules, suite and stream identifiers, recipient schema, KEM-key fingerprint, HKDF salt/info, wrapper AAD, metadata digest, chunk and manifest AAD, 1 MiB framing, nonce construction, resource limits, and final manifest.
 
-These decisions must be closed in the specification and shared vectors before V4 implementation begins.
+These decisions still require executable TypeScript known-answer vectors, Rust parity vectors, and review before the writer is enabled. This proposal is not a conformance test.
+
+The optional distribution manifest mapping multiple independently encrypted per-recipient outputs is intentionally deferred to Phase 5. It is not part of an individual MJKB container and is not required to decrypt one.

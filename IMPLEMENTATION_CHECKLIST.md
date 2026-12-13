@@ -72,7 +72,7 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Approve hash/compression handler integration.
 - [x] Approve CryptoSuite descriptor and unsupported-algorithm policy; registry implementation is Phase 3.
 - [x] Approve recipient identity and KEM-key fingerprint model.
-- [ ] Approve V4 header, payload bounds, chunk stream, and final manifest.
+- [x] Define the V4 header, payload bounds, chunk stream, and final manifest in docs/MJKB_V4_WIRE_SPEC.md (PR #7; merge/approval remains pending).
 - [x] Create a security review checklist for the V4 key schedule.
 
 ## Phase 2 — Protocol scaffolding
@@ -92,7 +92,7 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 
 ## Phase 3 — Crypto handler registry
 
-### Concrete adapters and runtime registries (PR #6)
+### Concrete adapters and runtime registries (PR #6 — merged at ab908e93)
 - [x] Implement KEMHandler interface and immutable registry.
 - [x] Validate KEM handlers against Majik Key purpose, implemented flag, and allowed maturity status.
 - [x] Implement ML-KEM-768 adapter backed by Majik Key 1.4.0 primitives.
@@ -111,16 +111,31 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Register a provisional default V4 suite descriptor; it does not enable V4 writes.
 - [x] Add RFC 5869 known-answer, KEM encapsulation/decapsulation, AEAD known-answer/AAD/tamper, registry-validation, and suite-validation tests.
 - [ ] Add more ML-KEM parameter-set adapters only when their Majik Key key-generation and persisted-key lifecycle are supported and tested.
-- [ ] Freeze final KDF transcript bytes, recipient AAD, and stream profile with TypeScript/Rust vectors in Phase 4.
+- [x] Define final KDF transcript bytes, recipient AAD, and stream profile in docs/MJKB_V4_WIRE_SPEC.md (PR #7).
+- [ ] Prove transcript bytes with executable TypeScript vectors and identical Rust vectors in Phase 4.
 
 ## Phase 4 — MJKB V4 CBOR and shared encryption
 
-- [ ] Finalize deterministic CBOR profile with TypeScript/Rust test vectors.
+### Normative wire contract (PR #7)
+
+- [x] Fix the 21-byte V4 header and explicit big-endian payload length.
+- [x] Define deterministic CBOR payload schema 1, exact map keys, and strict parser limits.
+- [x] Define the suite identifiers and initial ML-KEM-768 / HKDF-SHA-256 / AES-256-GCM / SHA-256 / Zstandard mapping.
+- [x] Define account identity versus KEM public-key fingerprint semantics.
+- [x] Define exact KEM fingerprint, HKDF salt/info, wrapper AAD, metadata digest, chunk AAD, and manifest AAD transcripts.
+- [x] Define CEK lifecycle, recipient wrapping, nonce schedule, record framing, and final manifest.
+- [ ] Review and merge the normative wire specification PR.
+- [ ] Add executable TypeScript known-answer vectors for all wire and cryptographic transcripts.
+- [ ] Add matching Rust vectors and prove byte-for-byte CBOR/transcript parity.
+
+### TypeScript CBOR and shared-mode implementation
+
+- [ ] Implement CBOR encoder and strict decoder.
 - [ ] Implement CBOR encoder and strict decoder.
 - [ ] Encode cryptographic fields as native CBOR byte strings.
 - [ ] Enforce input size, nesting, item count, and payload limits.
 - [ ] Implement V4 header parser/writer.
-- [ ] Implement V4 suite identifiers.
+- [ ] Resolve the exact suite identifier through CryptoSuiteRegistry and reject unknown or mismatched components.
 - [ ] Implement recipient KEM encapsulation.
 - [ ] Derive recipient-specific wrapping keys with HKDF.
 - [ ] Replace XOR wrapping with authenticated CEK wrapping.

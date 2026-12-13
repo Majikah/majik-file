@@ -146,29 +146,23 @@ The contracts must permit future algorithms, but this release must not advertise
 
 ## 5. MJKB V4 design
 
-The detailed draft is maintained in docs/MJKB_V4_PROPOSAL.md. Handler contracts and security review gates are maintained in docs/CRYPTO_HANDLER_CONTRACTS.md and docs/MJKB_V4_SECURITY_REVIEW.md.
+The rationale and design history are maintained in docs/MJKB_V4_PROPOSAL.md. The normative byte-level contract is docs/MJKB_V4_WIRE_SPEC.md. Handler contracts and security review gates are maintained in docs/CRYPTO_HANDLER_CONTRACTS.md and docs/MJKB_V4_SECURITY_REVIEW.md.
 
 ### 5.1 CBOR requirements
 
 - CBOR is the default and only payload encoding for new V4 containers.
 - Cryptographic material is encoded as native CBOR byte strings, not Base64 strings inside the binary payload.
-- Deterministic encoding rules are specified, tested, and shared by TypeScript and Rust.
+- The normative schema-1 deterministic CBOR profile, exact map keys, and parser bounds are specified in docs/MJKB_V4_WIRE_SPEC.md.
+- Executable TypeScript vectors and byte-identical Rust conformance remain required before V4 writing is enabled.
 - Decoders enforce byte, nesting, collection, and payload limits before expensive allocation.
-- Duplicate keys, malformed maps, unsupported critical values, trailing bytes, and invalid field types are rejected.
+- Duplicate keys, malformed maps, unsupported identifiers, trailing bytes, and invalid field types are rejected.
 - JSON remains a compatibility representation for legacy formats and explicitly defined external metadata; it is not the V4 binary payload.
 
 ### 5.2 Header and body
 
-The existing 21-byte header (magic, format version, nonce base, and length-prefixed payload) is the starting point for the V4 proposal. Its retention is provisional until the V4 stream design and Rust implementation validate it.
+The 21-byte header is retained and fixed for V4 by docs/MJKB_V4_WIRE_SPEC.md: MJKB magic, format byte 0x04, 12-byte random nonce base, and 4-byte unsigned big-endian CBOR payload length. The payload is deterministic CBOR schema 1. The body contains framed AES-256-GCM data records and one mandatory encrypted final manifest.
 
-V4 consists of:
-
-1. Fixed MJKB header with explicit V4 discriminator.
-2. Deterministically encoded CBOR protocol payload.
-3. Authenticated encrypted chunk records.
-4. Mandatory final authenticated manifest.
-
-All integer widths, byte order, maximum lengths, nonce derivation, record termination, and trailing-data rules must be normative and covered by shared test vectors before implementation is complete.
+The wire specification fixes integer widths and byte order, schema keys, parser bounds, chunk framing, nonce derivation, AAD transcripts, stream termination, and trailing-data rejection. Executable TypeScript vectors and Rust byte-for-byte conformance remain implementation gates.
 
 ### 5.3 Cryptographic key schedule
 
@@ -177,12 +171,12 @@ V4 uses a fresh random content-encryption key (CEK). A KEM shared secret is neve
 For each recipient:
 
 1. Encapsulate to the selected KEM public key.
-2. Derive a recipient-specific key-encryption key with HKDF.
-3. Bind derivation context to protocol/domain, suite, file/container identifier, recipient identity, selected KEM key identifier, and key fingerprint.
-4. Authenticated-encrypt the CEK for that recipient.
-5. Authenticate corresponding recipient metadata as associated data.
+2. Compute the domain-separated SHA-256 fingerprint of the raw KEM public key and permanent KEM KeyId.
+3. Derive a 32-byte wrapping key with HKDF-SHA-256 using the 16-byte container ID as salt and the exact length-prefixed transcript in docs/MJKB_V4_WIRE_SPEC.md.
+4. Authenticated-encrypt the fresh 32-byte CEK using AES-256-GCM and the exact recipient AAD transcript.
+5. Best-effort zeroize the KEM shared secret and wrapping key.
 
-The data stream uses the CEK and a unique per-container nonce schedule. Chunk AAD binds protocol/suite, container identity, metadata digest, chunk index, and applicable length information. The manifest authenticates total sizes, record count, content digest, and stream completion.
+The content CEK is generated randomly and is never derived directly from a KEM secret. The stream nonce is derived from the 12-byte header nonce base and a monotonic 64-bit record counter. Chunk and manifest AAD are domain-separated and bound to the SHA-256 digest of the complete header and CBOR payload. The encrypted final manifest authenticates counts, sizes, and the original plaintext digest.
 
 ### 5.4 Recipient modes
 
@@ -362,8 +356,8 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 | 0 | Architecture plan, living checklist, dependency baseline, CI runtime alignment | Complete — PR #3 merged; Node 22/24 CI and security checks passed |
 | 1 | Freeze V1–V3 fixtures; approve handler interfaces and V4 identifiers | In progress — handler contracts and runtime compatibility tests added; historical fixtures still outstanding |
 | 2 | Extract versioned protocol handlers without changing legacy behavior | Complete — PR #5 merged; V1/V2/V3 dispatch and regression tests pass; provenance-backed historical fixtures remain outstanding as a Phase 1 compatibility gate |
-| 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | In progress — PR #6 adds ML-KEM-768, AES-256-GCM, HKDF-SHA-256, immutable registries, MajikHash reuse, and provisional suite validation |
-| 4 | Implement deterministic CBOR and MJKB V4 shared protocol | Planned |
+| 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Complete — PR #6 merged at ab908e93; runtime adapters, immutable registries, and provisional suite validation are in main |
+| 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PR #7 defines the 21-byte header, schema-1 CBOR, exact HKDF/AAD transcripts, record framing, nonce schedule, and manifest; vectors and implementation remain outstanding |
 | 5 | Implement independent per-recipient encryption and distribution manifests | Planned |
 | 6 | Add migration APIs and versioned package exports | Planned |
 | 7 | Add Commander CLI and CLI-core operations | Planned |
@@ -411,6 +405,12 @@ Do not mark a task complete because code was drafted. It is complete only when t
 | 2026-12-13 | Account fingerprints and KEM public-key fingerprints are distinct | The current Majik Key fingerprint is the account/X25519 identity fingerprint; V4 must bind the selected KEM key separately |
 | 2026-12-13 | V1/V2/V3 protocol dispatch is explicit and terminal | A container's declared version selects one handler; parse or authentication failure must never trigger fallback to another version |
 | 2026-12-13 | Crypto handler registries validate Majik Key maturity and purpose metadata | Known KeyIds are not automatically usable; production KEM registration is limited to implemented, stable KEM-purpose entries unless experimental use is explicitly enabled |
-| 2026-12-13 | Phase 3 suite registration is metadata-only until Phase 4 freezes stream and transcript bytes | The default suite descriptor is provisional; no V4 writer or decryptor is enabled by the registry work |
+| 2026-12-13 | Phase 3 suite registration is metadata-only until Phase 4 freezes stream and transcript bytes | PR #6 merged at ab908e93; no V4 writer or decryptor is enabled by the registry work |
+| 2026-12-13 | V4 retains the 21-byte MJKB header and uses deterministic CBOR payload schema 1 | Fixes the binary envelope while preserving explicit version dispatch |
+| 2026-12-13 | V4 uses a random 32-byte CEK and HKDF only for recipient CEK wrapping | Supports one shared ciphertext with independent authenticated recipient wrappers |
+| 2026-12-13 | V4 uses a 1 MiB AES-GCM record stream and encrypted final manifest | Defines bounded-memory framing, per-record nonce uniqueness, and authenticated completion |
+| 2026-12-13 | V4 metadata, HKDF, wrapper AAD, chunk AAD, and manifest AAD use exact domain-separated byte transcripts | Removes JSON and host-endian ambiguity and enables TypeScript/Rust vectors |
+| 2026-12-13 | V4 public metadata carries name, MIME type, and size; content digest stays in the encrypted manifest | Enables inspection without exposing a plaintext content hash |
+| 2026-12-13 | V4 schema 1 rejects unknown map fields | Keeps the initial wire parser unambiguous and fail-closed |
 
 New decisions must be added here rather than silently changing earlier commitments.

@@ -6,6 +6,8 @@
 
 This checklist is a review gate, not a security certification. Each item must be answered against the final wire specification and concrete implementation.
 
+The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4_WIRE_SPEC.md) (PR #7). The checkboxes below remain open until executable tests and independent review demonstrate the required properties; specification text alone does not satisfy them.
+
 ## Protocol selection and downgrade resistance
 
 - [ ] The format version is read from the fixed header before payload dispatch.
