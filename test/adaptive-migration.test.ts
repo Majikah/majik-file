@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { MajikSignature } from "@majikah/majik-signature";
 import type {
   MajikFileEncryptionIdentity,
@@ -191,6 +191,35 @@ describe("adaptive V3-to-V4 migration", () => {
     await decryptMigratedV4(destination.bytes(), owner.identity, PLAINTEXT);
   }, 180_000);
 
+  it("retries a replayable V3 Blob through streaming after a recoverable allocation failure", async () => {
+    const destination = createDestination();
+    const migrateSpy = vi.spyOn(MajikFile, "migrateToV4");
+    migrateSpy.mockRejectedValueOnce(
+      new RangeError("Array buffer allocation failed"),
+    );
+
+    try {
+      const result = await MajikFile.migrateToV4Adaptive(
+        new Blob([v3Binary]),
+        destination.sink,
+        {
+          sourceIdentity: owner.identity,
+          targetIdentity: owner.encryptionIdentity,
+          recipients: [recipient.recipient],
+          maxInMemoryBytes: v3Binary.byteLength + 1024,
+        },
+      );
+
+      expect(migrateSpy).toHaveBeenCalledTimes(1);
+      expect(result.strategy).toBe("streaming-fallback");
+      expect(destination.state().committed).toBe(true);
+      expect(destination.state().aborted).toBe(false);
+      await decryptMigratedV4(destination.bytes(), owner.identity, PLAINTEXT);
+    } finally {
+      migrateSpy.mockRestore();
+    }
+  }, 180_000);
+
   it("retains an old MJKS trailer as source-only evidence during streaming migration", async () => {
     const signature = await MajikSignature.v1.sign(v3Binary, owner.key, {
       contentType: "application/vnd.majikah.bundle",
@@ -243,6 +272,30 @@ describe("adaptive V3-to-V4 migration", () => {
     expect(destination.state().committed).toBe(false);
     expect(destination.state().aborted).toBe(true);
     expect(destination.bytes()).toHaveLength(0);
+  }, 180_000);
+
+  it("recognizes an already-current V4 Blob before applying legacy header parsing", async () => {
+    const migrated = await MajikFile.migrateToV4(v3Binary, {
+      sourceIdentity: owner.identity,
+      targetIdentity: owner.encryptionIdentity,
+    });
+    const destination = createDestination();
+
+    await expect(
+      MajikFile.migrateToV4Adaptive(
+        new Blob([migrated.binary]),
+        destination.sink,
+        {
+          sourceIdentity: owner.identity,
+          targetIdentity: owner.encryptionIdentity,
+        },
+      ),
+    ).rejects.toThrow(/already current/);
+    expect(destination.state()).toEqual({
+      committed: false,
+      aborted: false,
+      writes: 0,
+    });
   }, 180_000);
 
   it("rejects an oversized V1/V2 Blob before attempting whole-buffer migration", async () => {

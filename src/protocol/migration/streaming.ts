@@ -367,7 +367,14 @@ export async function migrateV3BlobToV4Stream(
     });
 
     const bridge = new TransformStream<Uint8Array, Uint8Array>(
-      undefined,
+      {
+        transform(chunk, controller) {
+          // The V3 decryptor zeroizes its plaintext buffer after write()
+          // resolves. Copy before enqueueing so the V4 consumer never observes
+          // a buffer that the source reader may subsequently wipe.
+          controller.enqueue(chunk.slice());
+        },
+      },
       { highWaterMark: 1 },
       { highWaterMark: 1 },
     );
