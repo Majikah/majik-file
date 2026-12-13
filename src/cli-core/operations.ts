@@ -6,7 +6,8 @@
  * in-memory input limit; the CLI never guesses that a structural inspection
  * authenticates encrypted content.
  */
-import { basename, dirname, extname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { basename, dirname, join } from "node:path";
 
 import {
   MajikFile,
@@ -18,6 +19,7 @@ import {
   CRYPTO_SUITE_REGISTRY,
   HASH_ALGORITHM_ID,
   HASH_HANDLER_REGISTRY,
+  inferMimeTypeFromFilename,
 } from "../index.js";
 
 import {
@@ -30,7 +32,6 @@ import {
   readPrefix,
   removeFile,
   resolveCliPath,
-  safeFilePart,
   writeAtomicFile,
 } from "./io.js";
 import {
@@ -262,30 +263,6 @@ export async function inspectFile(path: string): Promise<Record<string, unknown>
   return { ...summary, fileBytes: info.size };
 }
 
-function mimeTypeForName(name: string): string | null {
-  const extension = extname(name).toLowerCase();
-  const common: Record<string, string> = {
-    ".txt": "text/plain",
-    ".md": "text/markdown",
-    ".json": "application/json",
-    ".pdf": "application/pdf",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".gif": "image/gif",
-    ".webp": "image/webp",
-    ".svg": "image/svg+xml",
-    ".mp3": "audio/mpeg",
-    ".mp4": "video/mp4",
-    ".mov": "video/quicktime",
-    ".zip": "application/zip",
-    ".csv": "text/csv",
-    ".html": "text/html",
-    ".xml": "application/xml",
-  };
-  return common[extension] ?? null;
-}
-
 function safeOutputPath(
   requested: string | undefined,
   defaultName: string,
@@ -332,7 +309,7 @@ export async function runEncrypt(options: EncryptOptions): Promise<CliResult> {
   const name = outputInputName(options.input);
   const fileMetadata = {
     name,
-    mimeType: mimeTypeForName(name),
+    mimeType: inferMimeTypeFromFilename(name),
     originalSize: BigInt(info.size),
   };
   const { owner, recipients: loadedRecipients } =
@@ -360,7 +337,7 @@ export async function runEncrypt(options: EncryptOptions): Promise<CliResult> {
           ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
           sourceFactory: () => openReadStream(options.input),
           destinationFactory: async (participant) => {
-            const filename = `${safeFilePart(participant.identityFingerprint, 80)}.mjkb`;
+            const filename = `${createHash("sha256").update(participant.identityFingerprint).digest("hex").slice(0, 32)}.mjkb`;
             const target = join(outputDirectory, filename);
             const atomic = await createAtomicFileOutput(target, options.overwrite);
             pathsByFingerprint.set(participant.identityFingerprint, atomic.path);
@@ -439,7 +416,7 @@ function outputForDecryption(input: string, requested?: string): string {
   const outputName = name.toLowerCase().endsWith(".mjkb")
     ? name.slice(0, -5)
     : `${name}.decrypted`;
-  return resolveCliPath(outputName || "decrypted.bin");
+  return join(dirname(resolveCliPath(input)), outputName || "decrypted.bin");
 }
 
 export async function runDecrypt(options: DecryptOptions): Promise<CliResult> {
@@ -681,7 +658,18 @@ export async function runMigrate(options: MigrateOptions): Promise<CliResult> {
         sourceVersion: inspection.version,
         targetVersion: 4,
         output: outputPath,
-        provenance: migrated.provenance,
+        provenance: {
+          ...migrated.provenance,
+          // Raw source-signature bytes are retained by the library as evidence,
+          // but are not useful in routine CLI output and can be sizable.
+          sourceSignature: {
+            attached: migrated.provenance.sourceSignature.attached,
+            parsed: migrated.provenance.sourceSignature.parsed,
+            verification: migrated.provenance.sourceSignature.verification,
+            scope: migrated.provenance.sourceSignature.scope,
+            rawBytesIncluded: false,
+          },
+        },
       };
     } finally {
       source.fill(0);
