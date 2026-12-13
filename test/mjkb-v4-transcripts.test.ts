@@ -43,9 +43,9 @@ function expectedHeaderAndDigest() {
   const header = Uint8Array.of(
     0x4d, 0x4a, 0x4b, 0x42, 0x04,
     ...nonceBase,
-    0x00, 0x00, 0x00, 0x03,
+    0x00, 0x00, 0x00, 0x05,
   );
-  const payload = Uint8Array.of(0xa0, 0x01, 0x02);
+  const payload = Uint8Array.of(0xa2, 0x00, 0x01, 0x01, 0x02);
   return { header, payload };
 }
 
@@ -100,7 +100,7 @@ describe("MJKB V4 cryptographic transcript bytes", () => {
     const { header, payload } = expectedHeaderAndDigest();
     expect(
       hex(computeMjkbV4MetadataDigest(header, payload)),
-    ).toBe("2f337a49340cf5579f2b09c16b606ca12c8e20534a2a090eb198c7c6827d134e");
+    ).toBe("fc10222e8fec1fb3f3a9f6ee8c123476bbdbcdd6aac91e200cc1e6424addab45");
   });
 
   it("builds exact data-chunk and final-manifest AAD", () => {
@@ -110,10 +110,10 @@ describe("MJKB V4 cryptographic transcript bytes", () => {
         .map((byte) => Number.parseInt(byte, 16)),
     );
     expect(hex(buildMjkbV4ChunkAad(digest, 1, 1_048_592))).toBe(
-      "4d616a696b46696c652f4d4a4b422f56342f6368756e6b2d6161642f7631002f337a49340cf5579f2b09c16b606ca12c8e20534a2a090eb198c7c6827d134e000000000000000100100010",
+      "4d616a696b46696c652f4d4a4b422f56342f6368756e6b2d6161642f763100fc10222e8fec1fb3f3a9f6ee8c123476bbdbcdd6aac91e200cc1e6424addab45000000000000000100100010",
     );
     expect(hex(buildMjkbV4ManifestAad(digest, 2, 4_112))).toBe(
-      "4d616a696b46696c652f4d4a4b422f56342f6d616e69666573742d6161642f7631002f337a49340cf5579f2b09c16b606ca12c8e20534a2a090eb198c7c6827d134e000000000000000200001010",
+      "4d616a696b46696c652f4d4a4b422f56342f6d616e69666573742d6161642f763100fc10222e8fec1fb3f3a9f6ee8c123476bbdbcdd6aac91e200cc1e6424addab45000000000000000200001010",
     );
   });
 
