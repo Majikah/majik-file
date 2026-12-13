@@ -72,7 +72,7 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Approve hash/compression handler integration.
 - [x] Approve CryptoSuite descriptor and unsupported-algorithm policy; registry implementation is Phase 3.
 - [x] Approve recipient identity and KEM-key fingerprint model.
-- [x] Define the V4 header, payload bounds, chunk stream, and final manifest in docs/MJKB_V4_WIRE_SPEC.md (PR #7; merge/approval remains pending).
+- [x] Define the V4 header, payload bounds, chunk stream, and final manifest in docs/MJKB_V4_WIRE_SPEC.md (PR #7 merged).
 - [x] Create a security review checklist for the V4 key schedule.
 
 ## Phase 2 — Protocol scaffolding
@@ -146,8 +146,11 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Encode and parse 13-byte data/manifest record headers and complete individual records.
 - [x] Enforce ciphertext length bounds, consecutive data counters, full-sized non-final chunks, and manifest counter/cardinality rules.
 - [x] Require a mandatory final manifest, including zero-chunk empty-file framing; reject post-manifest records and EOF before the manifest.
-- [ ] Authenticate/decrypt records and validate the encrypted manifest (future stream implementation; not part of PR #10).
-- [ ] Add equivalent Rust header, record, and sequence validation with shared vectors.
+- [x] Authenticate/decrypt V4 data records using the selected suite AEAD, nonce schedule, and exact chunk AAD (PR #11; uncompressed profile).
+- [x] Encrypt/decrypt the five-entry deterministic-CBOR final manifest and verify chunk count, sizes, and SHA-256 digest (PR #11).
+- [x] Require exact EOF after the manifest and abort staged output on authentication, format, size, digest, or cancellation failure (PR #11).
+- [ ] Add streaming Zstandard compression/decompression, one-frame validation, and strict decompression limits.
+- [ ] Add equivalent Rust header, record, manifest, and stream validation with shared vectors.
 
 ### TypeScript CBOR and shared-mode implementation
 
@@ -158,20 +161,23 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Add fixed canonical CBOR primitive vectors and payload round-trip/negative tests.
 - [ ] Add independent full-payload and cryptographic transcript vectors, then matching Rust vectors.
 - [ ] Encode cryptographic fields as native CBOR byte strings in the V4 writer.
-- [ ] Enforce caller-configured input size, output size, and stream limits in the V4 reader/writer.
+- [x] Enforce caller-configured input/output limits and exact source/decrypted sizes in the uncompressed V4 stream engine (PR #11).
+- [ ] Enforce bounded decompression output and expansion limits in the V4 reader (requires Zstandard stream integration).
 - [x] Implement the fixed 21-byte V4 header encoder/parser and strict metadata-block codec (PR #10).
 - [x] Implement the 13-byte record-header codec, complete-record framing helpers, and ordered record-sequence validator (PR #10).
-- [ ] Resolve the exact suite identifier through CryptoSuiteRegistry and reject unknown or mismatched components.
+- [x] Resolve the exact suite identifier through CryptoSuiteRegistry and reject unknown or mismatched stream/hash/AEAD components (PR #11).
 - [ ] Implement recipient KEM encapsulation.
 - [ ] Derive recipient-specific wrapping keys with HKDF.
 - [ ] Replace XOR wrapping with authenticated CEK wrapping.
 - [ ] Bind recipient identity, KEM ID, KEM key fingerprint, suite, and container ID into AAD.
 - [ ] Implement shared-mode CEK generation.
-- [ ] Implement chunked AES-GCM V4 writer.
-- [ ] Implement chunked V4 reader.
-- [ ] Implement mandatory authenticated manifest.
+- [x] Implement chunked AES-256-GCM V4 encryption for the uncompressed stream profile (PR #11).
+- [x] Implement authenticated V4 decryption for the uncompressed stream profile (PR #11).
+- [x] Implement the mandatory encrypted deterministic-CBOR final manifest and verify its counts, sizes, and content digest (PR #11).
+- [ ] Add streaming Zstandard compression/decompression to the V4 writer/reader.
 - [ ] Reject duplicate/reordered/truncated/trailing records.
-- [ ] Add V4 single-recipient tests.
+- [x] Add uncompressed V4 stream round-trip, empty-file, multi-chunk, tamper, wrong-CEK, truncation, counter-gap, trailing-byte, and output-limit tests (PR #11).
+- [ ] Add end-to-end V4 single-recipient tests after KEM encapsulation and CEK wrapping orchestration is implemented.
 - [ ] Add V4 shared-recipient tests with owner plus multiple recipients.
 - [ ] Verify same ciphertext is decryptable by every authorized recipient.
 - [ ] Verify unauthorized identities cannot recover the CEK.
@@ -308,4 +314,5 @@ Copy this into every implementation PR and update it before merge:
 | [PR #7](https://github.com/Majikah/majik-file/pull/7) | 2026-12-13 | Frozen MJKB V4 wire specification: deterministic CBOR schema 1, header, transcripts, record framing, chunk rules, and encrypted final manifest | Merged |
 | [PR #8](https://github.com/Majikah/majik-file/pull/8) | 2026-12-13 | Restricted deterministic-CBOR codec and strict schema-1 payload encoder/decoder with canonicality and negative tests | Merged |
 | [PR #9](https://github.com/Majikah/majik-file/pull/9) | 2026-12-13 | V4 cryptographic transcript helpers and fixed known-answer vectors for KEM fingerprint, HKDF, wrapper AAD, metadata digest, chunk/manifest AAD, and nonce derivation | Merged — main CI passed |
-| [PR #10](https://github.com/Majikah/majik-file/pull/10) | 2026-12-13 | V4 21-byte envelope header and CBOR metadata codec; 13-byte record framing, complete-record parser, and strict record-sequence validator | Draft — CI pending |
+| [PR #10](https://github.com/Majikah/majik-file/pull/10) | 2026-12-13 | V4 21-byte envelope header and CBOR metadata codec; 13-byte record framing, complete-record parser, and strict record-sequence validator | Merged — Node 22/24 CI, 146 tests, and build passed; JavaScript/TypeScript CodeQL was still running at the last observed status |
+| [PR #11](https://github.com/Majikah/majik-file/pull/11) | 2026-12-13 | Authenticated uncompressed V4 chunk stream, encrypted deterministic-CBOR final manifest, exact EOF/digest/size verification, and transactional staging sink | Draft — Node 22/24 CI passed (8 files, 161 tests each); CodeQL JavaScript/TypeScript and Actions passed. Zstandard, recipient wrapping, and Rust parity remain open |
