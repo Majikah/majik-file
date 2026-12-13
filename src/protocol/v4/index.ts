@@ -49,3 +49,9 @@ export type {
   MjkbV4StreamProgress,
   MjkbV4StreamResult,
 } from "./stream.js";
+
+export {
+  MJKB_V4_DEFAULT_MAX_ZSTD_WINDOW_BYTES,
+  MJKB_V4_DEFAULT_ZSTD_COMPRESSION_LEVEL,
+} from "./stream.js";
+export { MjkbV4ZstdFrameTracker } from "./zstd-frame-tracker.js";

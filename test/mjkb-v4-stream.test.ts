@@ -12,8 +12,12 @@ import {
 import {
   encryptMjkbV4ContainerStream,
   decryptMjkbV4ContainerStream,
+  type MjkbV4DecryptOptions,
   type MjkbV4StagingSink,
+  type MjkbV4StreamOptions,
 } from "../src/protocol/v4/stream.js";
+import { createCompressStream } from "@structured-world/structured-zstd";
+import { MjkbV4ZstdFrameTracker } from "../src/protocol/v4/zstd-frame-tracker.js";
 import { encodeMjkbV4Metadata } from "../src/protocol/v4/header.js";
 
 const CONTENT_KEY = Uint8Array.from(
@@ -80,7 +84,12 @@ async function* byteSource(bytes: Uint8Array, stride = 17): AsyncGenerator<Uint8
   }
 }
 
-async function encrypt(bytes: Uint8Array): Promise<Uint8Array> {
+async function encrypt(
+  bytes: Uint8Array,
+  compressionApplied = false,
+  options: Partial<Omit<MjkbV4StreamOptions, "contentKey">> = {},
+  sourceStride = 23,
+): Promise<Uint8Array> {
   const output: Uint8Array[] = [];
   const destination = new WritableStream<Uint8Array>({
     write(chunk) {
@@ -88,10 +97,10 @@ async function encrypt(bytes: Uint8Array): Promise<Uint8Array> {
     },
   });
   await encryptMjkbV4ContainerStream(
-    byteSource(bytes, 23),
+    byteSource(bytes, sourceStride),
     destination,
-    metadataFor(bytes.byteLength),
-    { contentKey: CONTENT_KEY },
+    metadataFor(bytes.byteLength, compressionApplied),
+    { contentKey: CONTENT_KEY, ...options },
   );
   return concat(output);
 }
@@ -131,12 +140,16 @@ function createStaging() {
   };
 }
 
-async function decrypt(bytes: Uint8Array, key = CONTENT_KEY) {
+async function decrypt(
+  bytes: Uint8Array,
+  key = CONTENT_KEY,
+  options: Partial<Omit<MjkbV4DecryptOptions, "contentKey">> = {},
+) {
   const staging = createStaging();
   const result = await decryptMjkbV4ContainerStream(
     byteSource(bytes, 11),
     staging.sink,
-    { contentKey: key },
+    { contentKey: key, ...options },
   );
   return { result, staging };
 }
@@ -221,22 +234,60 @@ describe("MJKB V4 encrypted manifest", () => {
     expect(secondCiphertextLength).toBe(MJKB_V4_CHUNK_SIZE_BYTES + 16);
   });
 
-  it("rejects compressed metadata until the bounded Zstandard stream adapter is added", async () => {
-    const output: Uint8Array[] = [];
-    const destination = new WritableStream<Uint8Array>({
-      write(chunk) {
-        output.push(chunk.slice());
-      },
-    });
-    await expect(
-      encryptMjkbV4ContainerStream(
-        new Uint8Array([1]),
-        destination,
-        metadataFor(1, true),
-        { contentKey: CONTENT_KEY },
+  it.each([
+    ["empty", new Uint8Array(0)],
+    ["highly compressible", new Uint8Array(96 * 1024).fill(0x42)],
+    [
+      "multi-chunk",
+      Uint8Array.from(
+        { length: MJKB_V4_CHUNK_SIZE_BYTES + 19 },
+        (_, index) => (index * 31 + (index >>> 7)) & 0xff,
       ),
-    ).rejects.toThrow(/Zstandard streaming support/);
-    expect(output).toHaveLength(0);
+    ],
+  ])("round-trips a compressed %s through exactly one authenticated Zstandard frame", async (_label, input) => {
+    const container = await encrypt(input, true);
+    const { result, staging } = await decrypt(container);
+
+    expect(staging.committed).toBe(true);
+    expect(staging.aborted).toBe(false);
+    expect(staging.bytes).toEqual(input);
+    expect(result.originalBytes).toBe(BigInt(input.byteLength));
+    expect(result.transformedStreamBytes).toBeGreaterThan(0n);
+    expect(result.dataChunkCount).toBeGreaterThan(0n);
+  });
+
+  it("streams a compressed source across multiple encrypted records", async () => {
+    let state = 0x12345678;
+    const input = new Uint8Array(MJKB_V4_CHUNK_SIZE_BYTES + 32 * 1024);
+    for (let index = 0; index < input.byteLength; index += 1) {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      input[index] = state & 0xff;
+    }
+
+    const container = await encrypt(input, true, {}, 64 * 1024);
+    const { result, staging } = await decrypt(container);
+    expect(staging.bytes).toEqual(input);
+    expect(staging.committed).toBe(true);
+    expect(result.dataChunkCount).toBeGreaterThan(1n);
+    expect(result.originalBytes).toBe(BigInt(input.byteLength));
+  });
+
+  it("rejects an encoded Zstandard frame above the configured window limit", async () => {
+    const input = new Uint8Array(256 * 1024).fill(0x5a);
+    const container = await encrypt(input, true);
+    const staging = createStaging();
+
+    await expect(
+      decryptMjkbV4ContainerStream(
+        byteSource(container),
+        staging.sink,
+        { contentKey: CONTENT_KEY, maxZstdWindowBytes: 1024 },
+      ),
+    ).rejects.toThrow(/window.*maxZstdWindowBytes/i);
+    expect(staging.committed).toBe(false);
+    expect(staging.aborted).toBe(true);
   });
 
   it("rejects input that does not match the public metadata size", async () => {
@@ -381,6 +432,23 @@ describe("MJKB V4 authenticated stream decryption", () => {
     expect(staging.aborted).toBe(true);
   });
 
+  it("enforces the configured decompression expansion ratio before publishing", async () => {
+    const container = await encrypt(
+      new Uint8Array(96 * 1024).fill(0x37),
+      true,
+    );
+    const staging = createStaging();
+    await expect(
+      decryptMjkbV4ContainerStream(
+        byteSource(container),
+        staging.sink,
+        { contentKey: CONTENT_KEY, maxExpansionRatio: 2 },
+      ),
+    ).rejects.toThrow(/maxExpansionRatio/);
+    expect(staging.committed).toBe(false);
+    expect(staging.aborted).toBe(true);
+  });
+
   it("enforces transformed-stream limits before publishing", async () => {
     const container = await encrypt(new Uint8Array(64).fill(0x31));
     const staging = createStaging();
@@ -393,5 +461,65 @@ describe("MJKB V4 authenticated stream decryption", () => {
     ).rejects.toThrow(/maxTransformedBytes/);
     expect(staging.committed).toBe(false);
     expect(staging.aborted).toBe(true);
+  });
+});
+
+
+describe("MJKB V4 Zstandard frame validation", () => {
+  async function makeFrame(bytes: Uint8Array): Promise<Uint8Array> {
+    const compressor = await createCompressStream(6, true);
+    try {
+      return concat([compressor.push(bytes), compressor.finish()]);
+    } finally {
+      compressor.free();
+    }
+  }
+
+  it("accepts one complete standard frame with a verified checksum", async () => {
+    const frame = await makeFrame(new Uint8Array(64 * 1024).fill(0x41));
+    const tracker = new MjkbV4ZstdFrameTracker(128 * 1024 * 1024);
+    tracker.push(frame);
+    expect(() => tracker.assertComplete()).not.toThrow();
+  });
+
+  it("rejects a second frame and any bytes after the first frame", async () => {
+    const frame = await makeFrame(Uint8Array.from([1, 2, 3, 4]));
+    const secondFrame = new MjkbV4ZstdFrameTracker(128 * 1024 * 1024);
+    secondFrame.push(frame);
+    expect(() => secondFrame.push(frame)).toThrow(/second frame or trailing bytes/);
+
+    const trailingByte = new MjkbV4ZstdFrameTracker(128 * 1024 * 1024);
+    expect(() =>
+      trailingByte.push(concat([frame, Uint8Array.of(0)])),
+    ).toThrow(/second frame or trailing bytes/);
+  });
+
+  it("rejects dictionary identifiers and reserved frame-header bits", async () => {
+    const frame = await makeFrame(new Uint8Array(32 * 1024).fill(0x66));
+    const dictionaryCoded = frame.slice();
+    dictionaryCoded[4] = (dictionaryCoded[4]! & 0xfc) | 0x01;
+    expect(() =>
+      new MjkbV4ZstdFrameTracker(128 * 1024 * 1024).push(dictionaryCoded),
+    ).toThrow(/dictionary-coded/);
+
+    const reserved = frame.slice();
+    reserved[4] = reserved[4]! | 0x08;
+    expect(() =>
+      new MjkbV4ZstdFrameTracker(128 * 1024 * 1024).push(reserved),
+    ).toThrow(/reserved or unused/);
+  });
+
+  it("rejects skippable frames, oversized windows, and truncated frame bytes", async () => {
+    const frame = await makeFrame(new Uint8Array(256 * 1024).fill(0x52));
+    const skippable = Uint8Array.of(0x50, 0x2a, 0x4d, 0x18, 0, 0, 0, 0);
+    expect(() => new MjkbV4ZstdFrameTracker(1024).push(skippable)).toThrow(/skippable/);
+
+    expect(() =>
+      new MjkbV4ZstdFrameTracker(1024).push(frame),
+    ).toThrow(/window.*maxZstdWindowBytes/i);
+
+    const truncated = new MjkbV4ZstdFrameTracker(128 * 1024 * 1024);
+    truncated.push(frame.slice(0, frame.byteLength - 2));
+    expect(() => truncated.assertComplete()).toThrow(/ended before the final frame byte/);
   });
 });
