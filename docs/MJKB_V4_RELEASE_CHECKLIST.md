@@ -4,10 +4,10 @@
 
 ## Current package and protocol state
 
-- Package version in package.json: **1.0.0**.
+- Package version in package.json: **2.0.0**.
 - New TypeScript facade writes MJKB V4 by default; readers support V1–V4.
 - Supported Node engine: **>=22.12.0**; CI matrix: Node 22 and Node 24.
-- Rust currently implements the legacy streaming AES-GCM core only. Rust V4 CBOR, container, recipient wrapping, and cross-language round trips are not implemented.
+- The TypeScript package has no Rust/WASM build dependency. Rust V4 CBOR, container, recipient wrapping, and cross-language round trips are not implemented.
 - No browser-specific build or browser runtime test matrix is currently defined.
 - The repository's compatibility tests are generated protocol vectors; there are no provenance-backed historical MJKB binary artifacts from released client builds in the fixture corpus.
 
@@ -24,7 +24,7 @@ Do not bump the package version, create a v* tag, publish to npm, or announce st
 - [x] V4 streaming APIs support maxBytes, maxTransformedBytes, maxZstdWindowBytes, and optional maxExpansionRatio; streaming callers must set limits appropriate to their application and trust boundary.
 - [x] Staging is aborted on authentication, decompression, size, record, and final-manifest failures; success is committed only after exact EOF and final checks.
 - [x] Ephemeral CEKs, KEM shared secrets, HKDF PRKs, wrapping keys, stream chunk buffers, and duplicate CSPRNG source buffers have explicit best-effort cleanup paths.
-- [x] CI validates Node 22/24, Rust legacy GCM tests, TypeScript, package build/imports, npm pack contents, and a diagnostic small/large streaming benchmark for 1, 10, and 33 participants.
+- [x] CI validates Node 22/24, TypeScript, package build/imports/CLI output, npm pack contents, and a diagnostic small/large streaming benchmark for 1, 10, and 33 participants without Rust or wasm-pack.
 
 These are in-repository implementation/automation checks only. JavaScript zeroization remains best-effort; runtime copies and garbage-collected memory cannot be guaranteed erased.
 
@@ -33,7 +33,6 @@ These are in-repository implementation/automation checks only. JavaScript zeroiz
 ### Independent cryptographic review
 
 - [ ] Independent reviewer assesses the V4 threat model, KEM implicit rejection, HKDF transcript encoding, key schedule, CEK wrappers, all AAD bindings, nonce construction, counter exhaustion, AEAD implementation/dependency, CBOR parser, Zstandard handling, and transactional plaintext lifecycle.
-- [ ] Reviewer assesses the Rust/WASM legacy GCM state machine and two-pass V1/V2 migration separately.
 - [ ] Findings include reviewed commit SHA, dependency versions, severity, reproduction, fixes, retest evidence, and residual risks.
 - [ ] No critical/high unresolved issue remains; all medium/low findings have explicit disposition.
 
@@ -64,12 +63,11 @@ Run from a clean checkout with the lockfile:
 
 ~~~bash
 npm ci
-cargo test --manifest-path rust/legacy-gcm/Cargo.toml
 npm run release:check
 npm run benchmark:v4 -- --large-mib 256 --output benchmark-results/manual.json
 ~~~
 
-The CI matrix currently runs Node 22 and Node 24. Review each benchmark artifact separately; do not compare runs across different CPU models, Node versions, or machine classes without noting the environment. The benchmark disables compression to isolate crypto, framing, recipient wrapping, and streaming I/O. It is diagnostic, not a performance threshold or a constant-time test.
+The CI matrix currently runs Node 22 and Node 24. Package build, test, and publish preparation do not require Rust, a WASM target, or wasm-pack. Review each benchmark artifact separately; do not compare runs across different CPU models, Node versions, or machine classes without noting the environment. The benchmark disables compression to isolate crypto, framing, recipient wrapping, and streaming I/O. It is diagnostic, not a performance threshold or a constant-time test.
 
 ## Version and publication procedure
 

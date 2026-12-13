@@ -63,9 +63,11 @@ Migration is a decrypt-and-re-encrypt operation, not a metadata rewrite.
 
 An attached source MJKS signature is preserved in provenance as unverified, source-container-only evidence. It is not attached to or represented as a signature over the new V4 bytes.
 
-### V1/V2 streaming migration
+### V1/V2 whole-buffer migration
 
-V1/V2 use one legacy AES-GCM message, not independent authenticated chunks. Streaming is only the I/O strategy; the original single-message tag must be verified. The two-pass migration validates the GCM tag and optional single Zstandard frame in the first pass, then repeats validation while feeding the V4 writer in the second pass. Exact plaintext size and SHA-256 are compared across both passes and against the V4 result. Rust/WASM update output is provisional until final tag verification and must never be published as plaintext.
+V1/V2 use one whole-message AES-GCM ciphertext and one final authentication tag; they are not independently authenticated chunk formats. The legacy Rust/WASM streaming decryptor and its two-pass migration path have been removed. V1/V2 decryption and migration now use the existing TypeScript whole-buffer AES-GCM implementation.
+
+The adaptive migration API routes V1/V2 through its bounded in-memory path. A V1/V2 Blob larger than `maxInMemoryBytes` is rejected with guidance to raise the explicit threshold or use `migrateToV4()` with sufficient memory. It does not attempt a streaming fallback after an allocation failure. This keeps the single-message authentication boundary explicit and avoids retaining a separate custom streaming GCM implementation.
 
 ### V3 streaming migration
 

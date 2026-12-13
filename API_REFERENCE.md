@@ -190,7 +190,7 @@ Restores a record and Blob binary. When migration options are supplied, predeces
 
 ### MajikFile.migrateToV4Adaptive(sourceBlob, destination, options)
 
-Adaptive transactional migration for replayable Blob sources. It routes smaller inputs through the in-memory migration path and larger inputs through version-specific streaming migration. Recognized recoverable allocation failures may retry the streaming path from the original Blob.
+Adaptive transactional migration for replayable Blob sources. V1/V2 always use whole-buffer in-memory migration; if the source Blob exceeds `maxInMemoryBytes`, the method rejects it rather than attempting a streaming GCM fallback. V3 sources above the threshold use authenticated streaming migration. Recognized recoverable allocation failures may retry through V3 streaming only.
 
 The destination must implement:
 
@@ -202,7 +202,7 @@ interface MajikFileV4MigrationSink {
 }
 ~~~
 
-The sink must keep output unpublished until commit(). Any failure must discard staged output through abort(). The default in-memory routing threshold is 32 MiB; this is a routing heuristic, not a hard peak-memory guarantee. Fatal process-level out-of-memory termination cannot be caught and retried.
+The sink must keep output unpublished until commit(). Any failure during staged output must discard it through abort(). The default in-memory routing threshold is 32 MiB. It is a routing heuristic, not a hard peak-memory guarantee: V1/V2 need their complete whole-message AES-GCM body in memory, while V3 can use the streaming path. Fatal process-level out-of-memory termination cannot be caught and retried.
 
 ## Serialization and binary access
 

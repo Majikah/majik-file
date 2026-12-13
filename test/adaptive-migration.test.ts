@@ -8,6 +8,7 @@ import type {
 import { MajikFile } from "../src/majik-file.js";
 import { sha256Hex } from "../src/core/utils.js";
 import { getTestKey } from "./helpers/crypto.js";
+import { buildLegacyV1Single } from "./helpers/legacy-mjkb.js";
 import {
   decryptMjkbV4SharedContainer,
 } from "../src/protocol/v4/container.js";
@@ -299,7 +300,13 @@ describe("adaptive V3-to-V4 migration", () => {
     });
   }, 180_000);
 
-  it("streams a V2 Blob above the adaptive threshold without using the whole-buffer decryptor", async () => {
+  it("requires bounded in-memory migration for V1 and V2 instead of streaming whole-message GCM", async () => {
+    const v1 = await buildLegacyV1Single(
+      owner.encryptionIdentity,
+      PLAINTEXT,
+      NAME,
+      MIME,
+    );
     const v2 = await MajikFile.createV2({
       data: PLAINTEXT,
       userId: "adaptive-migration-legacy",
@@ -307,21 +314,66 @@ describe("adaptive V3-to-V4 migration", () => {
       originalName: NAME,
       mimeType: MIME,
     });
-    const destination = createDestination();
+    const legacySources = [
+      { version: 1, binary: v1 },
+      { version: 2, binary: v2.toBinaryBytes() },
+    ] as const;
 
-    const result = await MajikFile.migrateToV4Adaptive(
-      new Blob([v2.toBinaryBytes()]),
-      destination.sink,
-      {
-        sourceIdentity: owner.identity,
-        targetIdentity: owner.encryptionIdentity,
-        maxInMemoryBytes: 1,
-      },
+    for (const source of legacySources) {
+      const destination = createDestination();
+      await expect(
+        MajikFile.migrateToV4Adaptive(
+          new Blob([source.binary]),
+          destination.sink,
+          {
+            sourceIdentity: owner.identity,
+            targetIdentity: owner.encryptionIdentity,
+            maxInMemoryBytes: 1,
+          },
+        ),
+      ).rejects.toThrow(/V1\/V2 use whole-buffer AES-GCM/);
+
+      expect(destination.state()).toEqual({
+        committed: false,
+        aborted: false,
+        writes: 0,
+      });
+    }
+  }, 180_000);
+
+  it("keeps V1 and V2 migration working through the in-memory path", async () => {
+    const v1 = await buildLegacyV1Single(
+      owner.encryptionIdentity,
+      PLAINTEXT,
+      NAME,
+      MIME,
     );
-    expect(result.strategy).toBe("streaming");
-    expect(destination.state().committed).toBe(true);
-    expect(destination.state().aborted).toBe(false);
-    await decryptMigratedV4(destination.bytes(), owner.identity, PLAINTEXT);
+    const v2 = await MajikFile.createV2({
+      data: PLAINTEXT,
+      userId: "adaptive-migration-legacy-small",
+      identity: owner.identity,
+      originalName: NAME,
+      mimeType: MIME,
+    });
+    const legacySources = [v1, v2.toBinaryBytes()];
+
+    for (const binary of legacySources) {
+      const destination = createDestination();
+      const result = await MajikFile.migrateToV4Adaptive(
+        new Blob([binary]),
+        destination.sink,
+        {
+          sourceIdentity: owner.identity,
+          targetIdentity: owner.encryptionIdentity,
+          maxInMemoryBytes: binary.byteLength + 1,
+        },
+      );
+
+      expect(result.strategy).toBe("in-memory");
+      expect(destination.state().committed).toBe(true);
+      expect(destination.state().aborted).toBe(false);
+      await decryptMigratedV4(destination.bytes(), owner.identity, PLAINTEXT);
+    }
   }, 180_000);
 
   it("classifies only explicit allocation failures and not arbitrary RangeErrors", () => {

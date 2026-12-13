@@ -38,17 +38,6 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
 
-      - name: Install Rust toolchain and WASM target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Install wasm-pack
-        uses: jetli/wasm-pack-action@v0.4.0
-
-      - name: Test streaming AES-GCM Rust core
-        run: cargo test --manifest-path rust/legacy-gcm/Cargo.toml
-
       - name: Install dependencies
         run: npm ci
 
@@ -63,6 +52,11 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Verify CLI executable
+        run: |
+          test -f dist/cli/index.js
+          node dist/cli/index.js --version
 
       - name: Verify package ESM exports
         run: >

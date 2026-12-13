@@ -59,7 +59,6 @@ import { parseMjkbV4Header } from "./protocol/v4/header.js";
 import type { MjkbV4DecryptIdentity } from "./protocol/v4/recipient-key-handler.js";
 import {
   isRecoverableMemoryPressure,
-  migrateV1V2BlobToV4Stream,
   migrateV3BlobToV4Stream,
   prepareMjkbBlob,
 } from "./protocol/migration/streaming.js";
@@ -265,8 +264,9 @@ export interface MajikFileV4ReconstructionResult {
 /** Adaptive migration controls for a replayable Blob source and transactional destination. */
 export interface MajikFileAdaptiveV4MigrationOptions extends MajikFileV4MigrationOptions {
   /**
-   * Maximum source Blob size for the in-memory convenience path.
-   * Larger V3 files stream directly to the supplied destination.
+   * Maximum source Blob size for the in-memory migration path.
+   * Larger V3 files may stream; larger V1/V2 files are rejected because
+   * their whole-message AES-GCM body cannot be migrated incrementally.
    * @default 32 MiB
    */
   readonly maxInMemoryBytes?: number;
@@ -1124,18 +1124,12 @@ export class MajikFile {
   /**
    * Adaptive, transactional migration for replayable Blob sources.
    *
-   * Small inputs first use migrateToV4(). Larger V3 inputs stream through
-   * the authenticated V3 record reader; larger V1/V2 inputs use a two-pass
-   * streaming decryptor that preserves their original single-message
-   * AES-GCM authentication tag. Recognized recoverable allocation failures
-   * retry from the original replayable Blob through the matching stream path.
-   *
-   * V1/V2 streaming supports uncompressed bytes and the built-in Zstandard
-   * codec. Its first pass verifies/decompresses the source while calculating
-   * exact plaintext size and SHA-256; its second pass repeats those checks
-   * while feeding the V4 encryptor. Rust/WASM GCM update chunks are provisional
-   * plaintext until final-tag verification and must never be sent to a
-   * published plaintext destination.
+   * V1/V2 are single-message AES-GCM containers and use the bounded in-memory
+   * migration path. If a V1/V2 source exceeds maxInMemoryBytes, this method
+   * rejects it rather than attempting a streaming implementation for a single-message AEAD format.
+   * V3 inputs may use the authenticated streaming migration path when they
+   * exceed the threshold. Recoverable allocation failures may retry through
+   * V3 streaming only.
    *
    * The destination must remain unpublished until commit(). Any source,
    * decompression, size, digest, or V4 writer failure aborts the staged bytes.
@@ -1216,17 +1210,13 @@ export class MajikFile {
       return Object.freeze({ strategy: "streaming" as const, provenance });
     };
 
-    const streamLegacy = async (): Promise<MajikFileAdaptiveV4MigrationResult> => {
-      const provenance = await migrateV1V2BlobToV4Stream(
-        source,
-        destination,
-        streamingOptions,
-      );
-      return Object.freeze({ strategy: "streaming" as const, provenance });
-    };
+
 
     if (source.size > maxInMemoryBytes) {
-      return sourceVersion === 3 ? streamV3() : streamLegacy();
+      if (sourceVersion === 3) return streamV3();
+      throw MajikFileError.invalidInput(
+        "MJKB V1/V2 use whole-buffer AES-GCM and require in-memory migration; increase maxInMemoryBytes or use migrateToV4() with sufficient memory",
+      );
     }
 
     let migrated: MajikFileV4MigrationResult;
@@ -1234,9 +1224,8 @@ export class MajikFile {
       migrated = await MajikFile.migrateToV4(source, normalizedOptions);
     } catch (error) {
       if (isRecoverableMemoryPressure(error)) {
-        const fallback = sourceVersion === 3
-          ? await streamV3()
-          : await streamLegacy();
+        if (sourceVersion !== 3) throw error;
+        const fallback = await streamV3();
         return Object.freeze({
           strategy: "streaming-fallback" as const,
           provenance: fallback.provenance,
