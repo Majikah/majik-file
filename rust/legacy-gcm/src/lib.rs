@@ -330,7 +330,7 @@ impl Decryptor {
 
 #[cfg(test)]
 mod tests {
-    use super::{Aes256GcmStreamDecryptor, BLOCK_BYTES};
+    use super::{Aes256GcmStreamDecryptor, Decryptor, BLOCK_BYTES};
     use aes_gcm::{
         aead::{Aead, KeyInit},
         Aes256Gcm, Nonce,
