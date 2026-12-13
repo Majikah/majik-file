@@ -3,11 +3,9 @@
 ## Requirements
 
 - Node.js 22.12 or later.
-- npm and the repository lockfile.
-- Rust stable with the wasm32-unknown-unknown target.
-- wasm-pack for building the legacy AES-GCM WASM component.
+- npm.
 
-CI validates Node.js 22 and 24. Rust/WASM tooling is required because the package build and test lifecycle generate the legacy streaming-GCM WASM artifact.
+The TypeScript package build, tests, and npm publication do not require Rust, a WASM target, or `wasm-pack`.
 
 ## Setup
 
@@ -20,26 +18,28 @@ npm ci
 ## Local validation
 
 ~~~bash
-# TypeScript typecheck (pretypecheck builds legacy GCM WASM)
+# TypeScript typecheck
 npm run typecheck
 
-# Unit and integration tests (pretest builds legacy GCM WASM)
+# Unit and integration tests
 npm test
 
-# Full package build, including WASM and declaration output
+# Compile the library and the mjkb CLI
 npm run build
 
-# Rust streaming AES-GCM core tests
-cargo test --manifest-path rust/legacy-gcm/Cargo.toml
+# Full release rehearsal
+npm run release:check
 ~~~
 
-CI runs typecheck, tests, and build with Node 22 and Node 24. The workflow also installs the Rust WASM target and wasm-pack.
+CI runs typecheck, tests, package build, CLI entrypoint checks, and the V4 benchmark on Node.js 22 and 24.
 
-There is currently no dedicated npm lint script. The CI workflow invokes npm run lint --if-present, which does not run a linter unless one is configured.
+There is currently no dedicated npm lint script. The CI workflow invokes `npm run lint --if-present`, which does not run a linter unless one is configured.
 
 ## Development guidance
 
 - Preserve V1/V2/V3 read compatibility. Add new writes to V4 by default unless an explicitly versioned compatibility API is required.
+- V1/V2 are whole-buffer AES-GCM formats. Keep their compatibility decrypt and migration paths bounded by explicit in-memory limits; do not introduce provisional-plaintext streaming without a separately reviewed design.
+- V3 retains authenticated chunk-stream compatibility and streaming migration.
 - Update the normative V4 wire specification before changing wire fields, identifiers, transcripts, nonce schedule, record framing, manifest, or deterministic-CBOR behavior.
 - Update API_REFERENCE.md and public JSDoc when exported signatures or behavior change. Keep the README focused on installation, one quick start, and links.
 - Update docs/COMPATIBILITY.md when reader behavior, migration, or fixture evidence changes.
