@@ -492,7 +492,7 @@ describe("MajikFile Class Unit Tests", () => {
 
     it("should throw if an unlisted recipient attempts decryption", async () => {
       await expect(groupFile.decryptBinary(charlie.identity)).rejects.toThrow(
-        /No key entry found for fingerprint/i,
+        /Unable to unwrap the MJKB V4 content key/i,
       );
     });
 
