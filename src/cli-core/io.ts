@@ -16,7 +16,7 @@ import {
   type FileHandle,
 } from "node:fs/promises";
 import { createReadStream } from "node:fs";
-import { basename, dirname, extname, resolve, sep } from "node:path";
+import { dirname, extname, resolve, sep } from "node:path";
 
 import { CliError } from "./errors.js";
 
@@ -169,7 +169,7 @@ export async function createAtomicFileOutput(
 
   const temporary = resolve(
     dirname(absolute),
-    `.${basename(absolute)}.${randomUUID()}.tmp`,
+    `.mjkb-output-${randomUUID()}.tmp`,
   );
   let handle = await open(temporary, "wx", 0o600);
   let finalised = false;
