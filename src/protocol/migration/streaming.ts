@@ -121,7 +121,9 @@ function validateSignatureLimit(maxSignatureBytes: number): void {
 function parseSignature(rawBytes: Uint8Array | null): MajikSignatureRecordV1 | null {
   if (!rawBytes) return null;
   try {
-    return MajikSignatureRecordV1.deserialize(new TextDecoder("utf-8", { fatal: true }).decode(rawBytes));
+    return MajikSignatureRecordV1.fromJSON(
+      JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(rawBytes)),
+    );
   } catch {
     return null;
   }

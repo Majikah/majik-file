@@ -186,7 +186,8 @@ describe("adaptive V3-to-V4 migration", () => {
     );
 
     expect(result.strategy).toBe("in-memory");
-    expect(destination.state()).toEqual({ committed: true, aborted: false });
+    expect(destination.state()).toMatchObject({ committed: true, aborted: false });
+    expect(destination.state().writes).toBeGreaterThan(0);
     await decryptMigratedV4(destination.bytes(), owner.identity, PLAINTEXT);
   }, 180_000);
 
