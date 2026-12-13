@@ -31,7 +31,7 @@ export type NormalizedMajikFileV4MigrationOptions<T extends MajikFileV4Migration
   Omit<T, "sourceIdentity" | "targetIdentity" | "recipients"> & {
     readonly sourceIdentity: MajikFileDecryptionIdentity;
     readonly targetIdentity: MajikFileEncryptionIdentity;
-    readonly recipients?: readonly MajikFileRecipient[];
+    readonly recipients?: MajikFileRecipient[];
   };
 
 /**
