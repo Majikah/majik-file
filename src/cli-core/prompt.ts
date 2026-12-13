@@ -75,15 +75,22 @@ export function readHidden(prompt: string): Promise<string> {
   });
 }
 
+function validatePassphrase(value: string): string {
+  if (value.length === 0) throw new UsageError("Passphrase must not be empty.");
+  if (value.length > MAX_SECRET_CHARS) {
+    throw new CliError(`Passphrase exceeds ${MAX_SECRET_CHARS} characters.`);
+  }
+  return value;
+}
+
 export async function getPassphrase(passphraseStdin = false): Promise<string> {
   if (passphraseStdin) {
     const value = await readStdinLine(MAX_SECRET_CHARS * 4);
-    if (value.length === 0) throw new UsageError("--passphrase-stdin was set, but stdin was empty.");
-    return value;
+    return validatePassphrase(value);
   }
 
   const fromEnv = process.env[ENV_PASSPHRASE];
-  if (fromEnv) return fromEnv;
+  if (fromEnv) return validatePassphrase(fromEnv);
 
   if (!isInteractive()) {
     throw new CliError(
@@ -91,9 +98,7 @@ export async function getPassphrase(passphraseStdin = false): Promise<string> {
     );
   }
 
-  const value = await readHidden("Majik Key passphrase: ");
-  if (value.length === 0) throw new UsageError("Passphrase must not be empty.");
-  return value;
+  return validatePassphrase(await readHidden("Majik Key passphrase: "));
 }
 
 export async function confirmDestructive(message: string, yes: boolean): Promise<void> {
