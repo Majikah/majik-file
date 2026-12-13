@@ -35,13 +35,15 @@ The matrix tests the cumulative compatibility contract against the version-speci
 
 The preferred upgrade target is V4. `MajikFile.migrateToV4()` detects V1/V2/V3, uses the declared source version's reader, then encrypts directly into a V4 shared container. It does not first normalize through V3. V4 inputs are already current and are rejected by this migration API. The source file is not overwritten.
 
-The current migration API decrypts legacy sources into memory before writing V4. A future storage-oriented streaming overload is still required for very large historical containers and for workflows that must avoid holding the full plaintext/container in memory.
+The convenience `MajikFile.migrateToV4()` API decrypts legacy sources into memory before writing V4. For replayable Blob input and a transactional destination, use `MajikFile.migrateToV4Adaptive()` to select in-memory or streaming migration.
 
 ## Adaptive streaming migration coverage
 
-The migration suite uses a replayable Blob containing a real generated V3 container. It verifies the streaming decrypt-to-encrypt bridge, final-manifest authentication, source/target digest equality, optional MJKS preservation, and transactional destination commit/abort. The default adaptive strategy streams V3 sources larger than 32 MiB; tests use a one-byte threshold to exercise that path deterministically. Small inputs use the in-memory migration path. Recoverable allocation-error classification is tested separately because intentionally exhausting the CI process heap is unsafe and nondeterministic.
+The V3 adaptive suite uses a replayable Blob and verifies the authenticated chunk/manifest decrypt-to-encrypt bridge, source/target digest equality, optional MJKS provenance, and transactional commit/abort. The V1/V2 suite uses runtime-generated legacy single/group containers and verifies that the original whole-message GCM authentication boundary is preserved across arbitrary stream chunk splits.
 
-V1/V2 remain whole-buffer readers. The adaptive migration API rejects them above its configured source-size threshold; a future streaming legacy AEAD/decompression implementation is required before those formats can use large-file fallback.
+V1/V2 migration takes two passes because their binary headers do not contain a trusted plaintext length. Pass one validates the final AES-GCM tag and the optional single Zstandard frame while calculating size and SHA-256 without retaining plaintext. Pass two performs the same checks while streaming into V4; the source digest/size must match the first pass and V4's plaintext digest before commit. Corrupt tags, truncated ciphertext, excess plaintext, excessive Zstandard windows, and decompressor failures abort the staged destination. Provisional bytes from the incremental GCM update method never go to a published plaintext sink.
+
+The Rust AES/GHASH implementation has unit tests against RustCrypto's one-shot AES-256-GCM implementation over empty, partial-block, full-block, and large messages with multiple chunk sizes. It also rejects modified ciphertext/tags, truncated tags, wrong keys, invalid key/nonce lengths, and use after finalization. A WASM-facade regression test verifies that borrowed key/nonce input buffers are zeroized during construction. TypeScript integration tests exercise V1/V2 single and group recipient recovery, compressed and uncompressed V2, V1 MIME-based compression inference, source signature provenance, and destination rollback. These are generated compatibility vectors, not frozen historical release artifacts.
 
 ## Frozen historical corpus remains a separate requirement
 

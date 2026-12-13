@@ -53,6 +53,7 @@ import { MJKB_V4_FORMAT_VERSION } from "./core/crypto/transcripts/mjkb-v4.js";
 import { encryptMjkbV4SharedContainer } from "./protocol/v4/container.js";
 import {
   isRecoverableMemoryPressure,
+  migrateV1V2BlobToV4Stream,
   migrateV3BlobToV4Stream,
   prepareMjkbBlob,
 } from "./protocol/migration/streaming.js";
@@ -1011,19 +1012,21 @@ export class MajikFile {
   /**
    * Adaptive, transactional migration for replayable Blob sources.
    *
-   * Small inputs first use migrateToV4(). V3 inputs above maxInMemoryBytes
-   * go straight through the V3 authenticated streaming reader into the V4
-   * stream writer. If the small-file attempt raises a narrowly classified,
-   * recoverable allocation error, V3 is retried from the original Blob using
-   * the streaming path.
+   * Small inputs first use migrateToV4(). Larger V3 inputs stream through
+   * the authenticated V3 record reader; larger V1/V2 inputs use a two-pass
+   * streaming decryptor that preserves their original single-message
+   * AES-GCM authentication tag. Recognized recoverable allocation failures
+   * retry from the original replayable Blob through the matching stream path.
    *
-   * V1/V2 use whole-buffer AES-GCM compatibility readers and cannot currently
-   * fall back to the V3 streaming reader. Oversized V1/V2 inputs are rejected
-   * before loading the complete source into memory.
+   * V1/V2 streaming supports uncompressed bytes and the built-in Zstandard
+   * codec. Its first pass verifies/decompresses the source while calculating
+   * exact plaintext size and SHA-256; its second pass repeats those checks
+   * while feeding the V4 encryptor. Rust/WASM GCM update chunks are provisional
+   * plaintext until final-tag verification and must never be sent to a
+   * published plaintext destination.
    *
-   * The destination must be an unpublished transactional sink. commit() is
-   * called only after source authentication, target-manifest completion, and
-   * source/target plaintext digest equality have all succeeded.
+   * The destination must remain unpublished until commit(). Any source,
+   * decompression, size, digest, or V4 writer failure aborts the staged bytes.
    */
   static async migrateToV4Adaptive(
     source: Blob,
@@ -1068,49 +1071,55 @@ export class MajikFile {
     }
     const sourceVersion = prepared.inspection.version;
 
+    const streamingOptions = {
+      sourceIdentity: MajikFile._resolveDecryptIdentity(options.sourceIdentity),
+      targetIdentity: options.targetIdentity,
+      recipients: options.recipients,
+      originalName: options.originalName,
+      mimeType: options.mimeType,
+      compressionApplied: options.compressionApplied,
+      compressionLevel: options.compressionLevel,
+      maxBytes: options.maxBytes,
+      maxTransformedBytes: options.maxTransformedBytes,
+      maxZstdWindowBytes: options.maxZstdWindowBytes,
+      maxSignatureBytes: options.maxSignatureBytes,
+      signal: options.signal,
+    };
+
     const streamV3 = async (): Promise<MajikFileAdaptiveV4MigrationResult> => {
-      const provenance = await migrateV3BlobToV4Stream(source, destination, {
-        sourceIdentity: MajikFile._resolveDecryptIdentity(options.sourceIdentity),
-        targetIdentity: options.targetIdentity,
-        recipients: options.recipients,
-        originalName: options.originalName,
-        mimeType: options.mimeType,
-        compressionApplied: options.compressionApplied,
-        compressionLevel: options.compressionLevel,
-        maxBytes: options.maxBytes,
-        maxTransformedBytes: options.maxTransformedBytes,
-        maxZstdWindowBytes: options.maxZstdWindowBytes,
-        maxSignatureBytes: options.maxSignatureBytes,
-        signal: options.signal,
-      });
+      const provenance = await migrateV3BlobToV4Stream(
+        source,
+        destination,
+        streamingOptions,
+      );
       return Object.freeze({ strategy: "streaming" as const, provenance });
     };
 
-    if (source.size > maxInMemoryBytes && sourceVersion === 3) {
-      return streamV3();
-    }
-    if (source.size > maxInMemoryBytes && sourceVersion !== 3) {
-      throw MajikFileError.invalidInput(
-        `MJKB V${sourceVersion} exceeds maxInMemoryBytes and its legacy whole-buffer decryptor has no streaming fallback yet`,
+    const streamLegacy = async (): Promise<MajikFileAdaptiveV4MigrationResult> => {
+      const provenance = await migrateV1V2BlobToV4Stream(
+        source,
+        destination,
+        streamingOptions,
       );
+      return Object.freeze({ strategy: "streaming" as const, provenance });
+    };
+
+    if (source.size > maxInMemoryBytes) {
+      return sourceVersion === 3 ? streamV3() : streamLegacy();
     }
 
     let migrated: MajikFileV4MigrationResult;
     try {
       migrated = await MajikFile.migrateToV4(source, options);
     } catch (error) {
-      if (sourceVersion === 3 && isRecoverableMemoryPressure(error)) {
-        const fallback = await streamV3();
+      if (isRecoverableMemoryPressure(error)) {
+        const fallback = sourceVersion === 3
+          ? await streamV3()
+          : await streamLegacy();
         return Object.freeze({
           strategy: "streaming-fallback" as const,
           provenance: fallback.provenance,
         });
-      }
-      if (sourceVersion !== 3 && isRecoverableMemoryPressure(error)) {
-        throw new AggregateError(
-          [error],
-          `MJKB V${sourceVersion} uses whole-buffer legacy AES-GCM and cannot be retried through the V3 streaming reader`,
-        );
       }
       throw error;
     }

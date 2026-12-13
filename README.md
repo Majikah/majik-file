@@ -181,23 +181,38 @@ than needlessly re-encrypted. Migration never overwrites the input artifact.
 For replayable `Blob` sources and file/object storage adapters, use
 `MajikFile.migrateToV4Adaptive(source, destination, options)`. The destination
 must stage bytes without publishing them from `write()`; its `commit()` is
-called only after V3 source authentication, V4 manifest completion, and
-source/target plaintext digest equality succeed. `abort()` discards partial
-output on any failure.
+called only after the source AEAD authentication, decompression checks, V4
+manifest completion, and source/target plaintext digest equality succeed.
+`abort()` discards partial output on any failure.
 
 The default `maxInMemoryBytes` threshold is 32 MiB. Larger V3 files stream
-from the existing authenticated V3 reader directly into the V4 writer. Smaller
-files use the existing in-memory migration path first; narrowly classified,
-recoverable allocation errors trigger a retry from the original Blob through
-the V3 stream path. The Blob is replayable, so the retry does not reuse a
-consumed stream. Genuine process/heap OOM may terminate the runtime and cannot
-be relied on to reach a catch block.
+from the authenticated V3 chunk reader directly into the V4 writer. Larger
+V1/V2 files use a two-pass streaming compatibility reader: pass one verifies
+the original single-message AES-GCM tag, validates/decompresses the legacy
+payload, and computes its exact plaintext size and SHA-256 without retaining
+the file; pass two repeats decryption and streams provisional plaintext only
+into the V4 encryptor. The second pass must authenticate and match the first
+pass's size and digest before the destination can commit.
 
-V1/V2 still use whole-buffer AES-GCM and decompression. They are rejected by
-the adaptive API when their source Blob exceeds the in-memory threshold;
-there is not yet a compatible V1/V2 streaming decryptor. The threshold is a
-source-size routing heuristic, not a guarantee of peak heap usage or a
-decompression-expansion limit.
+The V1/V2 AES-GCM implementation is a small Rust/WASM module built around
+RustCrypto's AES block cipher and a fixed-loop, masked GHASH implementation.
+It keeps the final 16-byte tag, compares tags
+in constant time, zeroizes the WASM key/nonce input copies during construction,
+and zeroizes its cryptographic state on drop. Chunks emitted before tag
+verification are **provisional plaintext**, not authenticated output. They
+must remain inside the migration pipeline; the destination is unpublished and
+is aborted if the tag, decompressor, digest, or V4 writer fails. V1/V2
+streaming supports the built-in Zstandard codec and uncompressed payloads.
+The Zstandard frame window is bounded (128 MiB maximum, with a lower
+`maxZstdWindowBytes` override), and plaintext/transformed byte limits apply.
+
+Smaller files still use the existing in-memory migration path first; narrowly
+classified, recoverable allocation errors retry from the original replayable
+Blob using the appropriate version-specific streaming path. Genuine
+process/heap OOM may terminate the runtime and cannot be relied on to reach a
+catch block. The 32 MiB threshold is a routing heuristic, not a guarantee of
+peak heap usage. The Rust/WASM adapter and its integration are new
+cryptographic code and have not received an independent security audit.
 
 
 ---

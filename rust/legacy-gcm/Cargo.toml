@@ -1,0 +1,19 @@
+[package]
+name = "majik-legacy-gcm-stream"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+description = "Bounded streaming AES-256-GCM compatibility decryptor for Majik File legacy containers"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+aes = { version = "=0.8.4", features = ["zeroize"] }
+subtle = "=2.6.1"
+zeroize = { version = "=1.8.2", features = ["zeroize_derive"] }
+wasm-bindgen = "=0.2.105"
+
+[dev-dependencies]
+aes-gcm = { version = "=0.10.3", features = ["zeroize"] }

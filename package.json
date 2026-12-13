@@ -53,12 +53,15 @@
     "url": "https://github.com/Majikah/majik-file/issues"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "npm run build:legacy-gcm && tsc && node scripts/copy-legacy-gcm-loader.mjs",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
     "package": "npm run build && npm version patch && git push && git push --tags",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "pretypecheck": "npm run build:legacy-gcm",
+    "pretest": "npm run build:legacy-gcm",
+    "build:legacy-gcm": "node scripts/build-legacy-gcm.mjs"
   },
   "dependencies": {
     "@majikah/majik-key": "^1.4.0",
