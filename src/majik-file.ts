@@ -923,12 +923,12 @@ export class MajikFile {
         recipients: options.recipients ?? [],
         originalName:
           options.originalName === undefined
-            ? inspection.file.name
-            : options.originalName,
+            ? (inspection.file.name ?? undefined)
+            : (options.originalName ?? undefined),
         mimeType:
           options.mimeType === undefined
-            ? inspection.file.mimeType
-            : options.mimeType,
+            ? (inspection.file.mimeType ?? undefined)
+            : (options.mimeType ?? undefined),
         bypassSizeLimit: options.bypassSizeLimit ?? false,
         compressionLevel: options.compressionLevel,
       });
