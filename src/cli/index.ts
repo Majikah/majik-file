@@ -11,12 +11,10 @@
  */
 import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Command, CommanderError } from "commander";
+import { Command, CommanderError, Option } from "commander";
 
 import {
-  CliError,
   UsageError,
   printFailure,
   printJsonResult,
@@ -87,7 +85,7 @@ async function execute(
     process.exitCode = result.ok ? 0 : 1;
   } catch (error) {
     printFailure(error, json);
-    throw error;
+    return;
   }
 }
 
@@ -147,13 +145,13 @@ Exit codes: 0 success · 1 operation failure · 2 usage error · 130 cancelled.
     .description("Encrypt a file into MJKB V4 (shared mode by default).")
     .requiredOption("--key <path>", "Owner Majik Key JSON or .mjkkey account.")
     .option("--recipient <path>", "Additional recipient key; repeat for multiple recipients.", (value, previous: string[]) => [...previous, value], [])
-    .addOption(new (require("commander").Option)("--distribution <mode>", "Recipient distribution model.")
+    .addOption(new Option("--distribution <mode>", "Recipient distribution model.")
       .choices(["shared", "per-recipient"])
       .default("shared"))
     .option("-o, --output <path>", "Output file in shared mode, or output directory in per-recipient mode.")
     .option("--overwrite", "Allow replacing existing output files.")
     .option("--compress", "Compress the source stream with the MJKB V4 Zstandard profile.")
-    .addOption(new (require("commander").Option)("--concurrency <count>", "Parallel per-recipient outputs (1–4).")
+    .addOption(new Option("--concurrency <count>", "Parallel per-recipient outputs (1–4).")
       .argParser((value: string) => parsePositiveInteger(value, "--concurrency"))
       .default(1))
     .option("--max-bytes <bytes>", "Reject input files larger than this many bytes.")
