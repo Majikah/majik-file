@@ -1,6 +1,5 @@
 import type {
   MajikFileEncryptionIdentity,
-  MajikFileIdentity,
   MajikFileRecipient,
 } from "../../core/types.js";
 import { MajikFileError } from "../../core/error.js";
@@ -35,6 +34,7 @@ import {
 } from "./stream.js";
 import {
   MjkbV4RecipientKeyHandler,
+  type MjkbV4DecryptIdentity,
   type MjkbV4RecipientKeyEnvelope,
 } from "./recipient-key-handler.js";
 
@@ -339,7 +339,7 @@ function recipientEnvelope(metadata: MjkbV4ParsedMetadata): MjkbV4RecipientKeyEn
 async function decryptMjkbV4ContainerWithMode(
   source: MjkbV4ByteSource,
   staging: MjkbV4StagingSink,
-  identity: MajikFileIdentity,
+  identity: MjkbV4DecryptIdentity,
   expectedMode: MjkbV4DistributionMode,
   options: MjkbV4SharedContainerDecryptOptions = {},
 ): Promise<MjkbV4DecryptionResult> {
@@ -903,7 +903,7 @@ export async function encryptMjkbV4PerRecipientDistribution(
 export async function decryptMjkbV4SharedContainer(
   source: MjkbV4ByteSource,
   staging: MjkbV4StagingSink,
-  identity: MajikFileIdentity,
+  identity: MjkbV4DecryptIdentity,
   options: MjkbV4SharedContainerDecryptOptions = {},
 ): Promise<MjkbV4DecryptionResult> {
   return decryptMjkbV4ContainerWithMode(source, staging, identity, "shared", options);
@@ -913,7 +913,7 @@ export async function decryptMjkbV4SharedContainer(
 export async function decryptMjkbV4PerRecipientContainer(
   source: MjkbV4ByteSource,
   staging: MjkbV4StagingSink,
-  identity: MajikFileIdentity,
+  identity: MjkbV4DecryptIdentity,
   options: MjkbV4SharedContainerDecryptOptions = {},
 ): Promise<MjkbV4DecryptionResult> {
   return decryptMjkbV4ContainerWithMode(

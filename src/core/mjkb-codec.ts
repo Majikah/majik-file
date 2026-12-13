@@ -20,7 +20,8 @@ import {
   ML_KEM_CT_LEN,
   MJKB_VERSION,
   MJKB_VERSION_V2,
-  MJKB_SUPPORTED_VERSIONS,
+  MJKB_VERSION_V3,
+  MJKB_LEGACY_SUPPORTED_VERSIONS,
 } from "./crypto/constants.js";
 import { MajikFileError } from "./error.js";
 import { mlKemDecapsulate } from "./crypto/crypto-provider.js";
@@ -301,7 +302,12 @@ export function decodeMjkb(raw: Uint8Array): DecodedMjkb {
   }
 
   const version = raw[MJKB_MAGIC.length];
-  if (!(MJKB_SUPPORTED_VERSIONS as readonly number[]).includes(version)) {
+  if (!(MJKB_LEGACY_SUPPORTED_VERSIONS as readonly number[]).includes(version)) {
+    if (version === MJKB_VERSION) {
+      throw MajikFileError.invalidInput(
+        "MJKB V4 is decoded through its deterministic-CBOR protocol parser",
+      );
+    }
     throw MajikFileError.unsupportedVersion(version, MJKB_VERSION);
   }
 
@@ -347,7 +353,7 @@ export function decodeMjkb(raw: Uint8Array): DecodedMjkb {
   }
 
   let payload: AnyMjkbPayload;
-  if (version === MJKB_VERSION) {
+  if (version === MJKB_VERSION_V3) {
     const v3 = parsed as Record<string, unknown>;
     const single = typeof v3.mlKemCipherText === "string" && !("keys" in v3);
     const group = Array.isArray(v3.keys) && v3.keys.length > 0 && !("mlKemCipherText" in v3);

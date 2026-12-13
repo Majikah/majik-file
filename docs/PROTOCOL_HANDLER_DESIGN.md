@@ -1,19 +1,21 @@
 # MJKB Protocol Handler Architecture
 
-The TypeScript SDK now routes V1, V2, and V3 containers through explicit,
-version-scoped protocol handlers under `src/protocol/`.
+The TypeScript SDK supports MJKB V1–V4. The public `MajikFile` facade writes
+V4 by default, decrypts V1–V4, and keeps V2/V3 writers available only through
+explicit compatibility methods.
 
 ## Dispatch contract
 
-The dispatcher first validates the `MJKB` magic and reads the single declared
-version byte. It selects exactly one handler, then asks that handler to parse
-the container and decrypt it. The parser must return the same version that was
-selected by dispatch.
+The dispatcher validates the `MJKB` magic and reads the declared version byte.
+V1, V2, and V3 are routed through their isolated JSON protocol handlers. V4
+uses the fixed-header and deterministic-CBOR parser, then the authenticated
+V4 container reader. The V4 reader verifies recipient wrapper authentication,
+every chunk record, the final encrypted manifest, content digest, byte counts,
+and exact EOF before committing its staging sink.
 
-Unknown versions fail as unsupported. Invalid magic or an undersized header
-fails as a format error. No parsing, authentication, key, or decompression
-failure triggers a retry with another version. This prevents an attacker from
-turning a declared format failure into implicit downgrade negotiation.
+A parse, key, authentication, decompression, digest, or trailing-data failure
+is terminal. No failure causes a retry with another protocol version. A
+declared V4 container is never decoded through the legacy JSON codec.
 
 ## Version ownership
 
@@ -22,23 +24,56 @@ turning a declared format failure into implicit downgrade negotiation.
 - **V2** retains whole-buffer AES-GCM, the explicit `z` compression flag,
   optional `ca` codec identifier, and the explicit `createV2()` compatibility
   writer.
-- **V3** retains the chunked streaming reader, per-record authentication, and
-  authenticated final manifest.
+- **V3** retains JSON metadata, chunked streaming AES-GCM records, per-record
+  authentication, and the authenticated final manifest. `createV3()` is an
+  explicit compatibility writer.
+- **V4** uses deterministic-CBOR schema 1, explicit crypto suite identifiers,
+  per-recipient authenticated CEK wrappers, authenticated chunk records, and
+  a mandatory final manifest. It is the default `MajikFile.create()` format.
 
-V1 and V2 currently share a legacy whole-buffer decryption helper because
-their cryptographic body and recipient key recovery are compatible. Their
-version-specific handlers still validate their own declared version before
-calling that helper. V3 remains on its dedicated streaming reader.
+V1 and V2 share a legacy whole-buffer decryption helper because their
+cryptographic body and recipient key recovery are compatible. Their
+version-specific handlers still validate the declared version. V3 retains its
+dedicated streaming reader. V4 is parsed/decrypted by its separate CBOR and
+container code; it does not reuse the legacy JSON decoder.
 
-The low-level shared header/payload codec remains in `src/core/mjkb-codec.ts`;
-version handlers provide the protocol boundary around it. This avoids changing
-legacy field parsing or serialized bytes while establishing separate protocol
-ownership for subsequent hardening and migration work.
+## Public facade and migration
 
-## Current limitations
+- `MajikFile.create()` writes a shared-mode V4 container.
+- `MajikFile.createV2()` and `MajikFile.createV3()` are explicit compatibility
+  writers. The V4 suite uses the fixed Zstandard profile; custom
+  `CompressionCodec` adapters remain available through the explicit V2 path.
+- `MajikFile.decrypt()` supports V1–V4. V4 plaintext is staged privately in
+  memory and returned only after final-manifest verification succeeds.
+- `MajikFile.inspect()` reads public structure and metadata without a key; it
+  does not authenticate ciphertext or final manifests.
+- `MajikFile.migrateToV4()` authenticates a V1/V2/V3 source and writes a new V4
+  shared container. Provenance records source and target hashes. Legacy MJKS
+  signature bytes remain source-only, unverified evidence.
+- `MajikFile.fromJSONAndMigrateToV4()` and
+  `MajikFile.fromJSONWithBlob(..., migrationOptions)` reconstruct a legacy
+  record and binary as a V4-backed instance when source decrypting credentials
+  and a new target owner/recipient policy are provided.
+- Synchronous, keyless `MajikFile.fromJSON()` remains metadata restoration
+  only. It cannot decrypt/re-encrypt predecessor bytes without credentials,
+  so it preserves an attached binary as-is.
 
-This scaffolding does not add MJKB V4, CBOR, new crypto adapters, a runtime
-suite registry, distribution modes, or CLI operations. Frozen historical
-binary fixtures are still required; the current dispatcher tests include
-runtime-generated legacy V1/V2 cases and a V3 round-trip, but these are not a
-substitute for provenance-backed artifacts from released builds.
+For large sources and external storage, use the explicit V4 streaming APIs or
+`MajikFile.migrateToV4Adaptive()` with a transactional destination. The
+binary-returning `MajikFile.create()` instance API continues to materialize
+its final encrypted binary in memory.
+
+## Security and compatibility boundaries
+
+V1/V2 AES-GCM tags authenticate ciphertext only; their outer JSON metadata is
+not bound as AAD. V1 MIME type and V2 `z`/`ca` fields influence
+decompression, so successful body authentication does not prove those fields
+are original. Migration provenance reports this distinction. V3 payload
+metadata is bound into authenticated stream transcripts.
+
+The repository uses runtime-generated V1/V2/V3 compatibility vectors because
+provenance-backed binaries from released builds are not currently available.
+Those vectors are not historical fixtures. Independent cryptographic review
+of Rust/WASM legacy GCM and the full V4 protocol remains outstanding, as does
+TypeScript/Rust byte-for-byte interoperability. Enabling V4 as the TypeScript
+facade default does not complete those release gates.

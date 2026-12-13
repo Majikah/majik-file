@@ -1,6 +1,7 @@
 import { MAX_LEGACY_GROUP_ENTRIES, MJKB_MAGIC } from "../core/mjkb-codec.js";
 import {
   MJKB_VERSION,
+  MJKB_VERSION_V3,
   MJKB_VERSION_LEGACY,
   MJKB_VERSION_V2,
   MJKB_SUPPORTED_VERSIONS,
@@ -34,7 +35,7 @@ export type MjkbContainerVersion = MjkbProtocolVersion | typeof MJKB_V4_FORMAT_V
 const protocolHandlers: ReadonlyMap<number, ProtocolHandler> = new Map<number, ProtocolHandler>([
   [MJKB_VERSION_LEGACY, mjkbV1ProtocolHandler],
   [MJKB_VERSION_V2, mjkbV2ProtocolHandler],
-  [MJKB_VERSION, mjkbV3ProtocolHandler],
+  [MJKB_VERSION_V3, mjkbV3ProtocolHandler],
 ]);
 
 function readDeclaredVersion(binary: Uint8Array): MjkbContainerVersion {
@@ -54,8 +55,7 @@ function readDeclaredVersion(binary: Uint8Array): MjkbContainerVersion {
 
   const version = binary[MJKB_MAGIC.length];
   if (
-    !(MJKB_SUPPORTED_VERSIONS as readonly number[]).includes(version) &&
-    version !== MJKB_V4_FORMAT_VERSION
+    !(MJKB_SUPPORTED_VERSIONS as readonly number[]).includes(version)
   ) {
     throw MajikFileError.unsupportedVersion(version, MJKB_VERSION);
   }
@@ -291,7 +291,7 @@ export function parseMjkbWithProtocol(binary: Uint8Array): ParsedMjkbProtocol {
   const version = readDeclaredVersion(binary);
   if (version === MJKB_V4_FORMAT_VERSION) {
     throw MajikFileError.invalidInput(
-      "MJKB V4 is parsed through inspectMjkbWithProtocol and decrypted through the explicit V4 container APIs",
+      "MJKB V4 uses deterministic-CBOR inspection and the authenticated V4 container reader",
     );
   }
   const handler = protocolHandlers.get(version);

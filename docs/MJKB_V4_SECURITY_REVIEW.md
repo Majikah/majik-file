@@ -85,8 +85,8 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 - [x] The bounded legacy GCM fuzz target completed its configured 60-second run on the PR #20 head without a crash artifact. This is fuzz evidence, not a substitute for sustained fuzzing or independent review.
 - [x] Rust/WASM constructor zeroizes copied key/nonce slices; migration reuses only the separately held, finally-zeroized JS key for the second pass (PR #19 automated test).
 - [ ] Independently review the Rust/WASM AES-CTR/GHASH stream sequencing, provisional-plaintext lifecycle, and two-pass transactional migration before release. RustCrypto GHASH reduces custom crypto code but does not constitute an independent audit.
-- [ ] V4 export migration must require authenticated V4 final-manifest validation before release integration.
-- [ ] Confirm legacy reader behavior remains unchanged by V4 handler registration in a separate security review.
+- [x] The V4-backed JSON/binary reconstruction path authenticates recipient wrapping, chunk records, final manifest, plaintext digest, and exact EOF before returning an already-V4 file (PR #22).
+- [x] Keep legacy V1/V2/V3 readers in their existing JSON handlers, and route only declared V4 containers to the CBOR/container reader (PR #22).
 
 ## Interoperability and review evidence
 
@@ -94,7 +94,7 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 - [ ] Both languages pass shared-mode and per-recipient round trips.
 - [ ] Both languages reject the same malformed/tampered inputs.
 - [ ] Every enabled production suite has documented review and known-answer tests.
-- [ ] The final design receives an independent cryptographic review before V4 is enabled for writing.
+- [ ] The final design receives an independent cryptographic review before stable 2.0.0 release. V4 is now the TypeScript facade's default writer; enabling it in the facade is not evidence that its security review or Rust parity gates are complete.
 
 ### PR #13 implementation evidence and remaining boundary
 
@@ -106,7 +106,7 @@ These implementation checkmarks are not an independent cryptographic audit or pr
 
 The TypeScript implementation now has an explicit complete shared-container writer and reader. Tests exercise one ciphertext shared by owner and multiple recipients, compressed streaming round-trip, owner-only mode, unauthorized identity rejection, stream tampering, staging-abort behavior, and chunked ReadableStream input. The reader stages plaintext and delegates final publication exclusively to the existing authenticated stream reader.
 
-These tests and implementation review are not an independent cryptographic audit. Cross-language vectors/container fixtures, Rust end-to-end implementation, historical V1–V3 fixture coverage, per-recipient distribution isolation, and independent cryptographic review remain release gates. Public V4 writing remains disabled.
+These tests and implementation review are not an independent cryptographic audit. Cross-language vectors/container fixtures, Rust end-to-end implementation, historical V1–V3 fixture coverage, per-recipient distribution isolation, and independent cryptographic review remain release gates. V4 is enabled as the TypeScript facade's default writer; this does not satisfy the independent-review or cross-language release gates.
 
 
 ### PR #15 per-recipient distribution evidence and remaining boundary
@@ -115,7 +115,7 @@ The TypeScript distribution API creates one standalone schema-1 V4 container per
 
 The tests cover owner-first cardinality for ten participants, authorized per-recipient decryption, rejection of another recipient's identity, wrapper transplantation between containers, digest mismatch between source-factory invocations, cancellation, concurrency bounds, and rollback of already-completed outputs. The source factory is reopened for every recipient and the implementation compares the resulting plaintext digest; it does not buffer complete inputs or outputs. Durable-storage integrations must implement the required cleanup callback.
 
-This evidence is TypeScript-only and is not an independent cryptographic audit. A separate distribution-manifest file, bounded source spool/tee optimization, Rust implementation and cross-language vectors, historical V1–V3 fixtures, public-facade integration, and independent cryptographic review remain open. Public V4 writing remains disabled.
+This evidence is TypeScript-only and is not an independent cryptographic audit. A separate distribution-manifest file, bounded source spool/tee optimization, Rust implementation and cross-language vectors, historical V1–V3 fixtures, public-facade integration is now completed by PR #22; Rust parity and independent cryptographic review remain open.
 
 
 ### PR #16 — read-only inspection boundary

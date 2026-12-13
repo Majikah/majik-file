@@ -84,9 +84,56 @@ describe("automatic predecessor migration to MJKB V4", () => {
     [owner, recipient, outsider] = await Promise.all([createTestUser(), createTestUser(), createTestUser()]);
     const v1 = await buildLegacyV1Single(owner.encryptionIdentity, PLAINTEXT, ORIGINAL_NAME, MIME_TYPE);
     const v2 = await MajikFile.createV2({ data: PLAINTEXT, userId: "v4-migration-test", identity: owner.identity, originalName: ORIGINAL_NAME, mimeType: MIME_TYPE });
-    const v3 = await MajikFile.create({ data: PLAINTEXT, userId: "v4-migration-test", identity: owner.identity, originalName: ORIGINAL_NAME, mimeType: MIME_TYPE });
+    const v3 = await MajikFile.createV3({ data: PLAINTEXT, userId: "v4-migration-test", identity: owner.identity, originalName: ORIGINAL_NAME, mimeType: MIME_TYPE });
     legacySources = { 1: v1, 2: v2.toBinaryBytes().slice(), 3: v3.toBinaryBytes().slice() };
   }, 300_000);
+
+  it(
+    "automatically reconstructs a parsed legacy record as a V4-backed MajikFile",
+    async () => {
+      const legacyFile = await MajikFile.createV3({
+        data: PLAINTEXT,
+        userId: "v4-auto-reconstruction",
+        identity: owner.identity,
+        originalName: ORIGINAL_NAME,
+        mimeType: MIME_TYPE,
+      });
+      const migrationOptions = {
+        sourceIdentity: owner.identity,
+        targetIdentity: owner.encryptionIdentity,
+        recipients: [recipient.recipient],
+      };
+
+      const restored = await MajikFile.fromJSONAndMigrateToV4(
+        legacyFile.toJSON(),
+        legacyFile.toMJKB(),
+        migrationOptions,
+      );
+      expect(restored.provenance?.sourceVersion).toBe(3);
+      expect(restored.file.toBinaryBytes()[4]).toBe(4);
+      expect(restored.file.isGroup).toBe(true);
+      expect(restored.file.isSigned).toBe(false);
+      await expect(
+        MajikFile.decrypt(restored.file.toBinaryBytes(), recipient.identity),
+      ).resolves.toEqual(PLAINTEXT);
+
+      const restoredFromBlob = await MajikFile.fromJSONWithBlob(
+        legacyFile.toJSON(),
+        new Blob([legacyFile.toBinaryBytes()]),
+        migrationOptions,
+      );
+      expect(restoredFromBlob.toBinaryBytes()[4]).toBe(4);
+
+      const v4Restored = await MajikFile.fromJSONAndMigrateToV4(
+        restored.file.toJSON(),
+        restored.file.toBinaryBytes(),
+        migrationOptions,
+      );
+      expect(v4Restored.provenance).toBeNull();
+      expect(v4Restored.file.toBinaryBytes()[4]).toBe(4);
+    },
+    300_000,
+  );
 
   async function expectMigratedV4(version: LegacyVersion, source: Uint8Array): Promise<void> {
     const migrated = await MajikFile.migrateToV4(source, {

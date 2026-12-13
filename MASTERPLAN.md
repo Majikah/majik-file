@@ -40,24 +40,24 @@ This table describes the repository state inspected for the foundation PR. Updat
 | Area | Current state |
 |---|---|
 | npm package | 1.0.0 |
-| Binary write default | MJKB V3 |
+| Binary write default | MJKB V4 through `MajikFile.create()`; V2/V3 are explicit compatibility writers |
 | V1 | Legacy JSON container; read-only |
 | V2 | Whole-buffer AES-GCM JSON container; readable and explicit compatibility writer |
-| V3 | JSON payload with chunked AES-256-GCM records and authenticated manifest; current writer |
+| V3 | JSON payload with chunked AES-256-GCM records and authenticated manifest; readable and explicit `createV3()` compatibility writer |
 | KEM | ML-KEM-768 |
-| Content AEAD | AES-256-GCM |
-| Group content key | Random CEK with legacy XOR wrapping per recipient |
+| Content AEAD | V4 AES-256-GCM chunk records; legacy V1–V3 keep their original constructions |
+| Group content key | V4 random CEK with independently derived/authenticated recipient wrappers; V1–V3 legacy XOR/key recovery remains read-only |
 | Compression | Zstandard with existing custom codec abstraction |
 | Hashing | Majik Signature MajikHash / HashHandlerRegistry is now reused; V4 baseline is SHA-256 |
-| Serialization | JSON payload for V1–V3 |
+| Serialization | JSON payload for V1–V3; deterministic CBOR schema 1 for V4 |
 | Streaming | Existing chunked reader/writer path |
 | CLI | Not implemented |
-| Protocol folders | V1/V2/V3 handlers extracted; dispatcher delegates to explicit version handlers |
+| Protocol folders | V1/V2/V3 JSON handlers plus V4 CBOR/header/stream/container implementation; public facade routes V4 to authenticated container APIs |
 | Rust | Separate legacy implementation; V4 parity is required before release |
 
 The existing group-recipient XOR key wrapping is retained only to decrypt old data. It must not be used for V4.
 
-The current Majik Key account fingerprint is the account/X25519 identity fingerprint, not an ML-KEM public-key fingerprint. Legacy V1–V3 recipient lookup continues to use the account fingerprint. V4 adds a separate domain-separated KEM public-key fingerprint.
+The current Majik Key account fingerprint is the account/X25519 identity fingerprint, not an ML-KEM public-key fingerprint. Legacy V1–V3 recipient lookup continues to use the account fingerprint. V4 adds a separate domain-separated KEM public-key fingerprint. The facade's V4 writer uses the frozen schema-1 suite; arbitrary custom CompressionCodec adapters remain on the explicit V2 compatibility path.
 
 The root MJKB_SPEC.md is retained as a historical V1 specification and is explicitly labeled as such. It is not the complete specification for the currently implemented V3 format or the proposed V4 format.
 
@@ -65,7 +65,7 @@ The root MJKB_SPEC.md is retained as a historical V1 specification and is explic
 
 ### 4.1 Stable facade and protocol dispatch
 
-MajikFile remains the stable public facade. It delegates binary operations to a protocol dispatcher and the handler associated with the explicitly declared format version. The initial TypeScript scaffolding is implemented in `src/protocol/`: the common dispatcher validates the magic/version byte, then invokes exactly one V1, V2, or V3 handler. Each handler verifies that its parser returned the same declared version. Parse, authentication, or decryption failure is terminal; no older handler is tried.
+MajikFile remains the stable public facade. New `MajikFile.create()` calls write deterministic-CBOR MJKB V4; `createV2()` and `createV3()` are explicit compatibility writers. Decryption validates the declared version and routes V1–V3 through their dedicated JSON handlers, while V4 goes through its deterministic-CBOR inspector and authenticated shared/per-recipient container reader. V4 decryption writes only to a transactional staging sink and publishes plaintext after final-manifest and exact-EOF verification. Parse, authentication, or decryption failure is terminal; no older handler is tried.
 
 Planned API concepts:
 
@@ -229,13 +229,13 @@ PR #14 adds the explicit low-level shared-container APIs `MJKBV4.encryptMjkbV4Sh
 
 The reader buffers only the protocol-bounded 21-byte header and CBOR payload before recipient selection, verifies shared mode, unwraps the CEK for the supplied local identity, and replays the exact buffered bytes plus remaining source into the existing authenticated stream reader. The recovered CEK is best-effort wiped after use. Recipient lookup/unwrap failures abort the transactional staging sink; after the stream reader takes ownership, it handles abort on stream, manifest, digest, decompression, size, and EOF failures.
 
-The APIs support byte arrays, ArrayBuffers, ReadableStreams, and AsyncIterables for sources, plus a WritableStream destination and transactional staging sink. They remain explicit MJKB V4 namespace APIs and are not wired to `MajikFile.create()`, the V1–V4 protocol dispatcher, or the default writer. Shared-mode implementation tests are included, but public V4 writing remains disabled until CI validation, TypeScript/Rust byte-for-byte interoperability, historical V1–V3 fixtures, per-recipient isolation, and independent cryptographic review are complete.
+The APIs support byte arrays, ArrayBuffers, ReadableStreams, and AsyncIterables for sources, plus a WritableStream destination and transactional staging sink. The shared V4 writer is integrated into `MajikFile.create()` as the default. The low-level `MJKBV4` namespace remains available for streaming destinations and specialized workflows; high-level creation currently collects its final binary because the existing `MajikFile` instance contract owns the binary in memory. Rust byte-for-byte interoperability, historical V1–V3 fixtures, per-recipient isolation review, and independent cryptographic review remain release gates.
 
 PR #15 adds MJKBV4.encryptMjkbV4PerRecipientDistribution() and MJKBV4.decryptMjkbV4PerRecipientContainer(). The distribution request explicitly includes the owner and optional additional recipients; each output contains exactly one recipient entry and has independently generated CEK, container ID, ML-KEM encapsulation, authenticated CEK wrapper, wrapping nonce, stream nonce base, record stream, and encrypted manifest. No recipient list or private key material is copied into another participant's output.
 
 The writer accepts source and destination factories rather than a single one-shot stream or an in-memory collection of ciphertexts. Each participant is streamed independently; the source factory must return the same plaintext bytes, and the implementation compares each completed output's authenticated plaintext SHA-256 digest to the first output before returning success. Reused one-shot sources and reused destination streams are rejected. Concurrency defaults to one and is capped at four. Cancellation aborts active stream writers; a required cleanup callback rolls back already-completed outputs when a later participant fails. Durable-storage adapters must implement that callback to delete committed artifacts.
 
-The typed result preserves owner-first output-to-recipient mapping. A separate on-disk distribution-manifest artifact is not produced. The source is reopened and processed for each output, including compression; this deliberately avoids whole-file buffering and a shared plaintext spool. A future spool/tee optimization must preserve the same digest and failure semantics. The per-recipient APIs remain explicit low-level V4 namespace APIs and are not wired to the stable facade or default writer.
+The typed result preserves owner-first output-to-recipient mapping. A separate on-disk distribution-manifest artifact is not produced. The source is reopened and processed for each output, including compression; this deliberately avoids whole-file buffering and a shared plaintext spool. A future spool/tee optimization must preserve the same digest and failure semantics. Per-recipient distribution remains an explicit low-level V4 namespace workflow; the ordinary `MajikFile.create()` path creates one shared-mode V4 container.
 
 ## 6. Legacy reading and migration
 
@@ -261,7 +261,7 @@ Inspection is a read-only metadata operation. It does not create an in-memory pl
 
 PR #17 adds a runtime-generated compatibility matrix for V1, V2, V3, and V4. The intended reader contract is cumulative: V1 reads V1; V2 reads V1/V2; V3 reads V1/V2/V3; and V4 reads V1/V2/V3/V4. The suite builds predecessor containers with the repository's V1 legacy builder and V2/V3/V4 writers, then exercises the actual inspection, structural-validation, parse, and decrypt paths. These generated vectors are not provenance-backed historical artifacts and do not replace the frozen compatibility corpus.
 
-The current V4 reader is required to retain V1–V3 decryption support. Legacy V1–V3 are read through their existing version-specific handlers and `MajikFile.decrypt()`; V4 is inspected with `MajikFile.inspect()` and authenticated through the explicit shared/per-recipient V4 container readers. The stable facade is not silently switched to V4 in this increment.
+The current V4 reader retains V1–V3 decryption support. Legacy V1–V3 are read through their existing version-specific handlers and `MajikFile.decrypt()`; V4 is inspected with `MajikFile.inspect()` and authenticated through the V4 container reader, now also used by `MajikFile.decrypt()`. New `MajikFile.create()` output is V4 by default.
 
 PR #17 also adds `MajikFile.migrateToV4()`, a single automatic predecessor migration path for V1, V2, and V3. It detects the source version, uses the exact version-specific authenticated decryptor, then writes one canonical V4 shared container directly—there is no intermediate V3 output. Source decrypting identity and new owner/recipient policy are independent. Provenance records hashes of the exact source artifact, source MJKB body, plaintext, and new V4 container; an old MJKS trailer is retained as source-only, unverified evidence. V4 inputs are already current and are rejected by this migration operation rather than needlessly re-encrypted. Migration never overwrites the original artifact.
 
@@ -286,6 +286,16 @@ The Rust/WASM stream wrapper remains security-sensitive integration code and has
 
 PR #21 applies the existing 1 MiB JSON ceiling in the shared parser before decoding, uses fatal UTF-8, requires exactly one recipient representation, validates canonical fixed-size KEM/key-wrap values, rejects duplicate group identities, and bounds legacy metadata. Direct AES-key resolution repeats the critical key-material checks. The legacy read maximum is kept separate from the current new-file policy: the historical V1 specification permits 100 additional recipients, so V1/V2 readers and inspection accept up to 101 group entries including the owner. This does not raise the current creation limit.
 
+
+### PR #22 — V4 default writer, authenticated facade reader, and record reconstruction
+
+The TypeScript facade now writes V4 from `MajikFile.create()`; V2 and V3 remain available only through `createV2()` and `createV3()`. The version constants now distinguish the latest `MJKB_VERSION = 4` from `MJKB_LEGACY_SUPPORTED_VERSIONS = [1, 2, 3]`, so legacy JSON decoding cannot accidentally treat V4 CBOR as JSON.
+
+`MajikFile.decrypt()` routes V4 shared and per-recipient containers through the authenticated V4 stream reader and an unpublished in-memory staging sink. The sink commits only after record authentication, final-manifest authentication, content digest, size, and exact-EOF checks. V1–V3 continue to use their exact predecessor readers; no fallback or protocol reinterpretation is added.
+
+For record/binary reconstruction, `MajikFile.fromJSONAndMigrateToV4(json, source, options)` authenticates and migrates legacy V1/V2/V3 binaries into a new V4-backed instance and returns provenance. `fromJSONWithBlob(json, blob, options)` offers the same upgrade for Blob callers. A source already at V4 is authenticated with its local identity before being returned with null migration provenance. The synchronous, keyless `fromJSON()` remains a metadata restore: without a source decryption identity and a new target identity/recipient policy, encrypted predecessor bytes cannot be re-encrypted and are preserved as-is.
+
+The public facade's binary-returning `create()` API still materializes the final encrypted container in memory; direct stream/storage use remains available through the explicit V4 namespace. Custom compression adapters are not part of the frozen V4 suite and continue to require the explicit V2 compatibility path. This PR does not claim Rust wire parity, historical fixtures, or independent cryptographic review.
 
 Migration flow:
 
@@ -418,7 +428,7 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 | 1 | Freeze V1–V3 fixtures; approve handler interfaces and V4 identifiers | In progress — handler contracts and runtime compatibility tests added; historical fixtures still outstanding |
 | 2 | Extract versioned protocol handlers without changing legacy behavior | Complete — PR #5 merged; V1/V2/V3 dispatch and regression tests pass; provenance-backed historical fixtures remain outstanding as a Phase 1 compatibility gate |
 | 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Complete — PR #6 merged at ab908e93; runtime adapters, immutable registries, and provisional suite validation are in main |
-| 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PRs #7–#14 merged. TypeScript has deterministic-CBOR metadata, the fixed header, authenticated streaming, bounded Zstandard, recipient wrapping, and shared-container composition. Rust parity, historical fixtures, cross-language fixtures, and independent review remain release gates; V4 is not connected to the public facade or enabled as a writer |
+| 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | TypeScript implementation integrated into `MajikFile.create()` and authenticated V1–V4 decrypt facade (PR #22). Rust parity, cross-language fixtures, historical fixtures, and independent cryptographic review remain release gates |
 | 5 | Implement independent per-recipient encryption and distribution manifests | In progress — PR #15 adds TypeScript one-recipient containers, owner-inclusive typed distribution, bounded concurrent streaming, source-digest consistency checks, isolated-decryption tests, cancellation, and rollback hooks. A standalone on-disk distribution manifest and spool/tee optimization remain deferred |
 | 6 | Add migration APIs and versioned package exports | In progress — PRs #16–#19 add inspection and authenticated/adaptive predecessor migration. PR #20 hardens legacy GCM with RustCrypto GHASH, differential/KAT tests, fuzzing, and explicit metadata-integrity provenance. Historical fixtures, independent crypto review, package subpath exports, and facade write selection remain open |
 | 7 | Add Commander CLI and CLI-core operations | Planned |
@@ -483,7 +493,7 @@ New decisions must be added here rather than silently changing earlier commitmen
 
 | 2026-12-13 | PR #13 implements shared-mode recipient key orchestration with one random CEK and independently authenticated recipient wrappers | Full V4 container integration, public writer enablement, Rust parity, and independent review remain release gates |
 
-| 2026-12-13 | PR #14 composes shared recipient wrappers, deterministic-CBOR metadata, the V4 header, and authenticated streaming into explicit low-level container APIs | The public MajikFile facade remains on V3 until Rust parity and independent review gates are complete |
+| 2026-12-13 | PR #14 composes shared recipient wrappers, deterministic-CBOR metadata, the V4 header, and authenticated streaming into explicit low-level container APIs | This foundation is now integrated into the public V4-default facade by PR #22; Rust parity and independent review remain open |
 
 
 | 2026-12-13 | PR #15 implements TypeScript per-recipient V4 distribution as independent one-recipient containers | Each output receives its own CEK, container ID, KEM encapsulation, authenticated wrapper, nonce base, and encrypted stream; the API uses fresh source/destination factories, verifies common plaintext digests, caps concurrency at four, and requires rollback handling for completed outputs. A separate distribution-manifest file and source-spooling optimization remain deferred |
