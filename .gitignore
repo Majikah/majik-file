@@ -4,3 +4,4 @@ dist
 src/core/crypto/wasm/majik_legacy_gcm.js
 src/core/crypto/wasm/majik_legacy_gcm_bg.wasm
 src/core/crypto/wasm/majik_legacy_gcm_embedded.ts
+benchmark-results/

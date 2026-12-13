@@ -133,6 +133,34 @@ describe("restricted deterministic CBOR codec", () => {
     ).toThrow(/nesting depth/);
   });
 
+  it("contains bounded deterministic adversarial CBOR byte strings to typed failures", () => {
+    let state = 0x6d6a6b62;
+    for (let sample = 0; sample < 768; sample += 1) {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      const length = (state >>> 24) & 0x7f;
+      const bytes = new Uint8Array(length);
+      for (let index = 0; index < length; index += 1) {
+        state ^= state << 13;
+        state ^= state >>> 17;
+        state ^= state << 5;
+        bytes[index] = state & 0xff;
+      }
+
+      for (const parse of [
+        () => decodeDeterministicCbor(bytes),
+        () => decodeMjkbV4Payload(bytes),
+      ]) {
+        try {
+          parse();
+        } catch (error) {
+          expect(error).toBeInstanceOf(MajikFileError);
+        }
+      }
+    }
+  });
+
   it("does not normalize Unicode text", () => {
     const text = "\u00e9";
     const combining = "e\u0301";

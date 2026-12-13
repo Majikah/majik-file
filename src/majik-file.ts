@@ -85,7 +85,7 @@ import type {
   MajikFileDecryptIdentity,
   FileSignature,
   CompressionCodec,
-  DecryptCompressionOptions,
+  MajikFileDecryptOptions,
 } from "./core/types.js";
 /**
  * Keep Majik File's existing synchronous signature API on the explicit V1
@@ -1307,6 +1307,7 @@ export class MajikFile {
   private static async _decryptV4InMemory(
     raw: Uint8Array,
     identity: MajikFileDecryptIdentity,
+    options?: MajikFileDecryptOptions,
   ): Promise<{
     bytes: Uint8Array;
     payload: { n: string | null; m: string | null };
@@ -1334,9 +1335,31 @@ export class MajikFile {
 
     try {
       const localIdentity = MajikFile._resolveV4DecryptIdentity(identity);
+      const decryptOptions = {
+        maxBytes: options?.maxBytes ?? MAX_FILE_SIZE_BYTES,
+        ...(options?.maxTransformedBytes === undefined
+          ? {}
+          : { maxTransformedBytes: options.maxTransformedBytes }),
+        ...(options?.maxZstdWindowBytes === undefined
+          ? {}
+          : { maxZstdWindowBytes: options.maxZstdWindowBytes }),
+        ...(options?.maxExpansionRatio === undefined
+          ? {}
+          : { maxExpansionRatio: options.maxExpansionRatio }),
+      };
       const result = inspection.distributionMode === "per-recipient"
-        ? await decryptMjkbV4PerRecipientContainer(raw, staging, localIdentity)
-        : await decryptMjkbV4SharedContainer(raw, staging, localIdentity);
+        ? await decryptMjkbV4PerRecipientContainer(
+            raw,
+            staging,
+            localIdentity,
+            decryptOptions,
+          )
+        : await decryptMjkbV4SharedContainer(
+            raw,
+            staging,
+            localIdentity,
+            decryptOptions,
+          );
 
       if (!committed) {
         throw MajikFileError.decryptionFailed(
@@ -1381,7 +1404,7 @@ export class MajikFile {
   private static async _decryptCore(
     source: Blob | Uint8Array | ArrayBuffer,
     identity: MajikFileDecryptIdentity,
-    options?: DecryptCompressionOptions,
+    options?: MajikFileDecryptOptions,
   ): Promise<{ bytes: Uint8Array; payload: { n: string | null; m: string | null } }> {
     const resolved = MajikFile._resolveDecryptIdentity(identity);
 
@@ -1390,7 +1413,7 @@ export class MajikFile {
         await normaliseToUint8ArrayAsync(source),
       );
       if (raw.byteLength > 4 && raw[4] === MJKB_V4_FORMAT_VERSION) {
-        return await MajikFile._decryptV4InMemory(raw, identity);
+        return await MajikFile._decryptV4InMemory(raw, identity, options);
       }
       const decrypted = await decryptMjkbWithProtocol(raw, resolved, options);
       return {
@@ -1410,15 +1433,17 @@ export class MajikFile {
    * Decrypt an MJKB V1–V4 artifact and return the complete plaintext buffer.
    *
    * V4 wrapper, records, final manifest, content digest, lengths, compression,
-   * and exact EOF are validated before plaintext is returned. This convenience
-   * facade is memory-buffered; use MJKBV4 streaming readers for large sources.
+   * output limit, and exact EOF are validated before plaintext is returned.
+   * This convenience facade defaults to a 100 MiB V4 plaintext ceiling and is
+   * memory-buffered; use MJKBV4 streaming readers for larger sources.
    *
-   * The compressors option is for legacy containers naming a custom codec.
-   * It has no effect on the frozen V4 Zstandard profile.
+   * maxBytes, maxTransformedBytes, maxZstdWindowBytes, and maxExpansionRatio
+   * configure V4 resource limits. The compressors option applies only to
+   * legacy containers naming a custom codec.
    *
    * @param source Encrypted binary as Blob, Uint8Array, or ArrayBuffer.
    * @param identity The local recipient identity or unlocked MajikKey.
-   * @param options Optional legacy compression codec registry.
+   * @param options V4 resource ceilings and optional legacy compression codecs.
    * @returns Complete decrypted plaintext bytes.
    * @throws MajikFileError for invalid input, wrong credentials, authentication,
    * format, decompression, or compatibility failures.
@@ -1427,7 +1452,7 @@ export class MajikFile {
   static async decrypt(
     source: Blob | Uint8Array | ArrayBuffer,
     identity: MajikFileDecryptIdentity,
-    options?: DecryptCompressionOptions,
+    options?: MajikFileDecryptOptions,
   ): Promise<Uint8Array> {
     const { bytes } = await MajikFile._decryptCore(source, identity, options);
     return bytes;
@@ -1441,13 +1466,13 @@ export class MajikFile {
    * @param source Encrypted binary as Blob, Uint8Array, or ArrayBuffer.
    * @param identity Local decrypt identity.
    * @param signatureRaw Optional serialized Majik Signature record.
-   * @param options Optional legacy compression codecs.
+   * @param options V4 resource ceilings and optional legacy compression codecs.
    */
   static async decryptWithMetadata(
     source: Blob | Uint8Array | ArrayBuffer,
     identity: MajikFileDecryptIdentity,
     signatureRaw?: string | null,
-    options?: DecryptCompressionOptions,
+    options?: MajikFileDecryptOptions,
   ): Promise<{
     bytes: Uint8Array;
     originalName: string | null;
@@ -1478,7 +1503,7 @@ export class MajikFile {
    */
   async decryptWithMetadata(
     identity: MajikFileDecryptIdentity,
-    options?: DecryptCompressionOptions,
+    options?: MajikFileDecryptOptions,
   ): Promise<{
     bytes: Uint8Array;
     originalName: string | null;
@@ -1500,7 +1525,7 @@ export class MajikFile {
    */
   async decryptBinary(
     identity: MajikFileDecryptIdentity,
-    options?: DecryptCompressionOptions,
+    options?: MajikFileDecryptOptions,
   ): Promise<Uint8Array> {
     if (!this._binary) throw MajikFileError.missingBinary();
     return MajikFile.decrypt(this._binary, identity, options);
@@ -1512,7 +1537,7 @@ export class MajikFile {
    */
   async decryptHydrate(
     identity: MajikFileDecryptIdentity,
-    options?: DecryptCompressionOptions,
+    options?: MajikFileDecryptOptions,
   ): Promise<this> {
     if (!this._binary) throw MajikFileError.missingBinary();
     if (this._decrypted) secureFill(this._decrypted);
@@ -1564,7 +1589,7 @@ export class MajikFile {
   static async batchDecrypt<T extends MajikFile>(
     files: T[],
     key: MajikKey | MajikFileDecryptIdentity,
-    options?: DecryptCompressionOptions,
+    options?: MajikFileDecryptOptions,
   ): Promise<BatchDecryptResult<T>> {
     MajikFile._resolveDecryptIdentity(key);
 
@@ -2276,7 +2301,7 @@ export class MajikFile {
   async verifyBinary(
     identity: MajikFileDecryptIdentity,
     keyOrPublicKeys: MajikKey | MajikSignerPublicKeys,
-    options?: DecryptCompressionOptions,
+    options?: MajikFileDecryptOptions,
   ): Promise<VerificationResult> {
     if (!this._binary) throw MajikFileError.missingBinary();
     if (!this._signature?.trim()) {
@@ -2375,7 +2400,7 @@ export class MajikFile {
   static async canDecryptMJKB(
     source: Blob | Uint8Array | ArrayBuffer,
     identity: MajikFileDecryptIdentity | { fingerprint: string },
-    options: { strict?: boolean } & DecryptCompressionOptions = {},
+    options: { strict?: boolean } & MajikFileDecryptOptions = {},
   ): Promise<boolean> {
     try {
       const raw = MajikFile.stripMjksTrailer(
@@ -2408,6 +2433,10 @@ export class MajikFile {
           identity as MajikFileDecryptIdentity,
           {
             compressors: options.compressors,
+            maxBytes: options.maxBytes,
+            maxTransformedBytes: options.maxTransformedBytes,
+            maxZstdWindowBytes: options.maxZstdWindowBytes,
+            maxExpansionRatio: options.maxExpansionRatio,
           },
         );
         return true;

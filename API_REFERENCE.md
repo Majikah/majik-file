@@ -80,6 +80,12 @@ V4 has a frozen Zstandard compression profile. A custom compressor is not accept
 
 The returned instance stores the assembled V4 binary in memory. The facade is convenient for ordinary-sized files but is not the bounded-memory storage API.
 
+### V4 in-memory decryption resource limits
+
+V4 methods in the decrypt family accept **MajikFileDecryptOptions**. The in-memory facade defaults `maxBytes` to 100 MiB, matching the library's default creation ceiling. Supply an explicit smaller or larger value only when the application's memory policy permits it. The facade materializes the encrypted source and the complete plaintext; it is not the large-file API.
+
+For V4, `maxTransformedBytes` adds a transformed-stream ceiling, `maxZstdWindowBytes` defaults to 128 MiB, and `maxExpansionRatio` optionally limits decompression expansion. These byte/window/ratio controls apply to the V4 reader; legacy V1–V3 codec behavior remains unchanged.
+
 ### MajikFile.createV2(options)
 
 Explicit compatibility writer for MJKB V2 whole-buffer containers. This is the legacy path that supports a custom CompressionCodec. Use only when an older consumer requires V2.
@@ -242,6 +248,8 @@ The root package exports MJKBV4. Use the high-level composite functions for V4 s
 
 V4 byte sources may be Uint8Array, ArrayBuffer, ReadableStream, or AsyncIterable. Streaming decrypt uses a staging sink with write, commit, and abort methods. The sink must not publish plaintext before successful finalization.
 
+Unlike the in-memory facade, direct V4 streaming readers have no universal plaintext-byte ceiling: the stream API is intended for large objects and accepts a caller-supplied `maxBytes`. Applications handling untrusted input MUST choose a limit consistent with their storage quota and resource policy. `maxExpansionRatio` is an optional additional guard, not a replacement for an absolute byte limit.
+
 The namespace also exports lower-level header/CBOR, record-framing, manifest, recipient-key, stream, and Zstandard frame helpers. These are protocol-building blocks; application code should prefer composite container functions unless it is implementing a protocol adapter or conformance test.
 
 ### V3 compatibility streaming
@@ -259,6 +267,10 @@ A custom codec with a stable algorithm identifier and compress/decompress method
 ### DecryptCompressionOptions
 
 Pass { compressors: [...] } to decrypt functions only when a legacy container names a non-default codec. The built-in Zstandard codec is available without adding it to the array. An unknown codec produces UNSUPPORTED_COMPRESSION_ALG.
+
+### MajikFileDecryptOptions
+
+The decrypt-family methods accept the legacy `compressors` registry plus V4 resource options: `maxBytes` (100 MiB default for in-memory V4 decrypt), `maxTransformedBytes`, `maxZstdWindowBytes` (128 MiB default), and optional `maxExpansionRatio`. These options do not add size limits to V1–V3 readers.
 
 ### MajikCompressor
 

@@ -37,15 +37,34 @@ export interface CompressionCodec {
 }
 
 /**
- * Optional bag accepted by every decrypt-family method (decrypt(),
- * decryptWithMetadata(), decryptBinary(), decryptHydrate(), verifyBinary(),
- * batchDecrypt(), canDecryptMJKB()). The built-in zstd codec is always
- * tried first and needs no entry here — `compressors` is only consulted
- * when a payload's `ca` names something else. An unmatched non-zstd `ca`
- * throws MajikFileError.unsupportedCompressionAlg().
+ * Legacy compression-codec registry. The built-in zstd codec is always
+ * tried first; `compressors` is only consulted when a legacy payload's
+ * `ca` names another codec.
  */
 export interface DecryptCompressionOptions {
   compressors?: CompressionCodec[];
+}
+
+/**
+ * Resource controls for the complete-buffer MajikFile decrypt facade.
+ *
+ * For MJKB V4, maxBytes defaults to the library's 100 MiB file ceiling and is
+ * enforced before plaintext is staged. Set a different explicit ceiling when
+ * the application policy allows it. Larger files should use MJKBV4 streaming
+ * APIs and supply limits appropriate for the destination and threat model.
+ *
+ * maxExpansionRatio is an optional additional compression-bomb guard. The
+ * default output-size ceiling remains active even when no ratio is supplied.
+ */
+export interface MajikFileDecryptOptions extends DecryptCompressionOptions {
+  /** Maximum original plaintext bytes. Defaults to 100 MiB for V4 in-memory decrypt. */
+  maxBytes?: bigint | number;
+  /** Optional ceiling for authenticated transformed stream bytes. */
+  maxTransformedBytes?: bigint | number;
+  /** Maximum accepted Zstandard window. Defaults to 128 MiB. */
+  maxZstdWindowBytes?: bigint | number;
+  /** Optional maximum output bytes per transformed input byte; integer >= 1. */
+  maxExpansionRatio?: number;
 }
 
 // ─── Identities & Recipients ────────────────────────────────────────────────

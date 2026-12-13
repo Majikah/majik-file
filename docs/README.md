@@ -7,6 +7,8 @@ This directory contains protocol, compatibility, cryptographic-handler, and secu
 | [MJKB V4 Wire Specification](./MJKB_V4_WIRE_SPEC.md) | Normative V4 byte layout, deterministic-CBOR profile, suite, key schedule, records, and manifest. |
 | [MJKB V1 Legacy Specification](./MJKB_V1_LEGACY_SPEC.md) | Historical V1 JSON/binary format retained for compatibility work. |
 | [Compatibility](./COMPATIBILITY.md) | V1–V4 reader behavior, migration, legacy metadata integrity, and fixture provenance. |
+| [Majik Message migration notes](./MAJIK_MESSAGE_MIGRATION.md) | Integration guidance for downstream Majik Message and MajikMessageFile consumers. |
+| [V4 Release Checklist](./MJKB_V4_RELEASE_CHECKLIST.md) | Release gates, benchmark rehearsal, artifact checks, and version/tag procedure. |
 | [Cryptographic Handler Contracts](./CRYPTO_HANDLER_CONTRACTS.md) | Public KEM, AEAD, KDF, hash, compression, and suite extension contracts. |
 | [Security Review](./SECURITY_REVIEW.md) | Current implementation boundaries, threat considerations, and independent review checklist. |
 

@@ -85,3 +85,8 @@ The test/fixtures/mjkb/ directory is reserved for immutable, provenance-backed b
 - Successful decryption before accepting the fixture.
 
 Never fabricate a historical fixture by changing the version byte of a newer file. Never regenerate a frozen fixture during tests. Do not store production private keys, real user data, or personal files in the corpus. When provenance to a released build is unavailable, label the artifact as a generated protocol test vector.
+
+
+## Downstream Majik Message consumers
+
+For Majik Message and MajikMessageFile integration guidance—including binary-versus-record versioning, transactional attachment migration, signature renewal, and download resource ceilings—see [MAJIK_MESSAGE_MIGRATION.md](./MAJIK_MESSAGE_MIGRATION.md).

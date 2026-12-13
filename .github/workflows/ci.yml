@@ -63,3 +63,25 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Verify package ESM exports
+        run: >
+          node --input-type=module -e
+          "const api = await import('./dist/index.js');
+          const utils = await import('./dist/utils/index.js');
+          if (!api.MajikFile || !api.MJKBV4 || !utils.majikKeyToEncryptionIdentity)
+          throw new Error('Package entrypoint or ./utils export is missing')"
+
+      - name: Check packed package contents
+        run: npm pack --dry-run
+
+      - name: Benchmark V4 streaming and recipient counts
+        run: npm run benchmark:v4 -- --large-mib 32 --output benchmark-results/v4-node-${{ matrix.node-version }}.json
+
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mjkb-v4-benchmark-node-${{ matrix.node-version }}
+          path: benchmark-results/v4-node-${{ matrix.node-version }}.json
+          if-no-files-found: ignore
