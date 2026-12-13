@@ -248,6 +248,15 @@ Legacy format handlers are read/decrypt handlers, not V4 writer shortcuts.
 | V3 | Chunked JSON | Parse and decrypt |
 | V4 | CBOR | Parse, encrypt, decrypt, and export |
 
+### 6.1 Version-neutral, read-only inspection
+
+PR #16 introduces `inspectMjkbWithProtocol()` and `MajikFile.inspect()` for metadata inspection without a private key. The normalised result covers MJKB V1–V4 and reports the wire version, JSON/CBOR payload encoding, distribution mode, public file metadata, visible recipient identity metadata, compression information, suite/container identifiers where present, and encrypted-body byte length.
+
+Legacy V1–V3 single-recipient payloads do not expose an account fingerprint, and V1 compression cannot be determined from the payload alone because historical decompression policy depends on context/MIME rules. Legacy original plaintext size is not present in those payloads. These values remain `null` rather than being inferred.
+
+V4 inspection validates the fixed header and deterministic-CBOR schema-1 payload and requires a non-empty encrypted body. It does not authenticate record ciphertexts or the final encrypted manifest, decrypt, decompress, or verify an optional MJKS signature. `cryptographicIntegrity` is explicitly `not-verified`; `signatureAttached` means a structurally sized MJKS trailer is present, not that the signature is valid.
+
+Inspection is a read-only metadata operation. It does not create an in-memory plaintext model, migrate bytes, or enable V4 writing through the stable facade.
 Migration flow:
 
 1. Detect the exact declared MJKB version.
@@ -381,7 +390,7 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 | 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Complete — PR #6 merged at ab908e93; runtime adapters, immutable registries, and provisional suite validation are in main |
 | 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PRs #7–#14 merged. TypeScript has deterministic-CBOR metadata, the fixed header, authenticated streaming, bounded Zstandard, recipient wrapping, and shared-container composition. Rust parity, historical fixtures, cross-language fixtures, and independent review remain release gates; V4 is not connected to the public facade or enabled as a writer |
 | 5 | Implement independent per-recipient encryption and distribution manifests | In progress — PR #15 adds TypeScript one-recipient containers, owner-inclusive typed distribution, bounded concurrent streaming, source-digest consistency checks, isolated-decryption tests, cancellation, and rollback hooks. A standalone on-disk distribution manifest and spool/tee optimization remain deferred |
-| 6 | Add migration APIs and versioned package exports | Planned |
+| 6 | Add migration APIs and versioned package exports | In progress — PR #16 adds a version-neutral V1–V4 public inspection model and `MajikFile.inspect()` without private keys. Actual decrypt-and-re-encrypt migration, provenance records, package subpath exports, and facade write selection remain separate follow-ups |
 | 7 | Add Commander CLI and CLI-core operations | Planned |
 | 8 | Complete Rust V4 parity and shared vectors | Planned |
 | 9 | Security review, large-file/performance hardening, documentation, release rehearsal | Planned |
@@ -448,3 +457,5 @@ New decisions must be added here rather than silently changing earlier commitmen
 
 
 | 2026-12-13 | PR #15 implements TypeScript per-recipient V4 distribution as independent one-recipient containers | Each output receives its own CEK, container ID, KEM encapsulation, authenticated wrapper, nonce base, and encrypted stream; the API uses fresh source/destination factories, verifies common plaintext digests, caps concurrency at four, and requires rollback handling for completed outputs. A separate distribution-manifest file and source-spooling optimization remain deferred |
+
+| 2026-12-13 | PR #16 adds read-only, version-neutral MJKB V1–V4 inspection | Public inspection returns normalized format/file/recipient/compression metadata without requiring keys; legacy unknowns remain null and signature/ciphertext authenticity is not implied. Migration and default-writer changes remain separate work |

@@ -347,6 +347,20 @@ const isValid = await MajikFile.verifySignedMJKB(signedBlob, publicKeys)
 
 ## API reference
 
+### `MajikFile.inspect(source)`
+
+```typescript
+static async inspect(
+  source: Blob | Uint8Array | ArrayBuffer,
+): Promise<MajikFileInspection>
+```
+
+Inspects public metadata for MJKB V1–V4 without requiring a private key. The result normalizes the wire version, payload encoding, recipient mode, file metadata, visible recipient identity fields, compression information, and encrypted-body size. Fields that older versions do not encode are returned as `null` instead of being guessed.
+
+An optional MJKS trailer is detected through `signatureAttached`; this does not verify the signature. Inspection also does not authenticate encrypted records or the final V4 manifest. `cryptographicIntegrity` is always `not-verified`. Use the version-specific decrypt APIs to prove access and authenticate plaintext.
+
+---
+
 ### `MajikFile.create(options)`
 
 ```typescript

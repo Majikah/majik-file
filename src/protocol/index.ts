@@ -5,9 +5,15 @@ export type {
   ProtocolDecryptResult,
   ProtocolHandler,
 } from "./protocol-handler.js";
-export type { ParsedMjkbProtocol } from "./protocol-dispatcher.js";
+export type {
+  MjkbContainerVersion,
+  MjkbInspectionRecipient,
+  MjkbInspectionResult,
+  ParsedMjkbProtocol,
+} from "./protocol-dispatcher.js";
 export {
   decryptMjkbWithProtocol,
+  inspectMjkbWithProtocol,
   parseMjkbWithProtocol,
 } from "./protocol-dispatcher.js";
 export * as MJKBV1 from "./v1/index.js";
