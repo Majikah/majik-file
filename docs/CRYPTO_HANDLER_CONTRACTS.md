@@ -1,166 +1,94 @@
-# Majik File Cryptographic Handler Contracts
+# Cryptographic Handler Contracts and Protocol Architecture
 
-**Status:** Phase 3 runtime adapters/registries, the Phase 4 authenticated TypeScript stream, shared/per-recipient recipient-key orchestration, and V4 container APIs are implemented. The TypeScript facade writes V4 by default and decrypts V1–V4. Rust parity and independent cryptographic review remain open release gates.  
-**Last updated:** 2026-12-13  
-**Related:** [MASTERPLAN.md](../MASTERPLAN.md), [MJKB V4 proposal](./MJKB_V4_PROPOSAL.md)
+**Status:** The TypeScript package implements the initial V4 suite and V4 shared/per-recipient container APIs. V4 is the default writer through MajikFile.create(). The registry and handler interfaces are extension points; Rust V4 parity and independent cryptographic review remain release gates.
 
-This document freezes the public TypeScript contracts that protocol orchestration will target. It follows the stateless handler pattern used by Majik Signature and delegates key-algorithm identity to Majik Key.
+This document describes the public contracts and architecture for cryptographic agility. The byte-level V4 contract is defined separately in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4_WIRE_SPEC.md).
 
-## 1. Contract boundaries
+## Contract boundaries
 
-| Concern | Contract | Identifier owner |
+| Concern | Contract | Identifier authority |
 |---|---|---|
-| Key encapsulation | KEMHandler | Majik Key KeyId / key registry |
+| Key encapsulation | KEMHandler | Majik Key KeyId registry |
 | Authenticated encryption | EncryptionHandler | Majik File AEAD identifier |
 | Key derivation | KeyDerivationHandler | Majik File KDF identifier |
-| Content hashing | Majik Signature HashHandler / MajikHash | Majik Signature hash registry |
-| Compression | Existing CompressionCodec | Majik File compression codec |
-| Algorithm combination | CryptoSuiteV4 descriptor | MJKB protocol suite registry |
-| Stream framing | Versioned protocol stream contract | MJKB protocol version |
+| Content hashing | MajikHash / HashHandler | Majik Signature hash registry |
+| Compression | CompressionCodec | Legacy codec identifier; V4 suite fixes Zstandard |
+| Algorithm combination | CryptoSuiteV4 | MJKB suite registry |
+| Record framing | Versioned stream profile | MJKB wire version / stream profile |
 
-Handlers are stateless adapters around a concrete primitive. They receive byte arrays per call and must not cache key material or secret intermediates on the handler instance.
+Handlers are stateless adapters. They receive byte arrays per operation and must not retain caller key material or secret intermediates on the handler instance.
 
-## 2. KEMHandler
+## KEMHandler
 
-The KEM handler uses Majik Key's permanent namespaced KeyId rather than introducing a second, conflicting KEM naming registry.
+KEM identifiers are Majik Key KeyIds. A KEM handler may be registered only when the referenced Majik Key algorithm exists, has purpose kem, is marked implemented, and has a maturity status allowed by the registry configuration.
 
-A handler may only be registered when the corresponding Majik Key registry entry has:
+A reserved identifier, signature-purpose identifier, or key-agreement identifier must not be accepted as a KEM merely because it exists in the registry.
 
-- purpose === "kem"
-- implemented === true
-- A maturity status explicitly allowed by the SDK's production policy.
+The handler declares algorithm-specific lengths for public keys, secret keys, encapsulations, and shared secrets. Protocol code must not assume every KEM emits a 32-byte shared secret. The result carries named encapsulation and sharedSecret fields; the secret output is passed through the selected KDF and cleaned up as soon as practical.
 
-A reserved ID, signature ID, or key-agreement ID cannot be registered as a KEM merely because it exists in KeyId.
+The decapsulation interface permits algorithms with implicit rejection. A valid-length but invalid ciphertext may produce a pseudorandom shared secret instead of throwing. The recipient's authenticated CEK wrapper must reject an incorrect derived key before file plaintext can be released.
 
-The interface exposes algorithm-specific sizes for public keys, secret keys, encapsulations, and shared secrets. Shared-secret length is not assumed to be 32 bytes. The protocol passes KEM output through the selected KDF.
+The initial concrete production adapter is ML-KEM-768.
 
-The encapsulation result uses named fields:
+## EncryptionHandler
 
-- encapsulation: public ciphertext sent to the recipient.
-- sharedSecret: ephemeral secret material passed to the selected KDF, then wiped as soon as its use is complete.
+The AEAD handler uses a separate aead: identifier namespace. The initial V4 AEAD is AES-256-GCM.
 
-The decapsulation contract allows algorithms with implicit rejection. A same-length invalid KEM ciphertext may produce a different shared secret rather than throw. The recipient wrapping AEAD must authenticate the derived key before the CEK or file plaintext is released.
+Each operation requires a key, nonce, data, and associatedData. A logically absent AAD value is represented by an empty byte array; implementations must not silently omit the AAD parameter.
 
-## 3. EncryptionHandler
+The handler declares key, nonce, and tag lengths. Encryption returns ciphertext including its authentication tag. Decryption returns null for authentication failure; malformed parameters may throw. No unauthenticated plaintext may be returned.
 
-Encryption handlers use an independent aead: namespace, not Majik Key's key-derivation identity. Initial example: aead:aes-256-gcm.
+The handler implements the primitive only. The versioned stream layer owns nonce progression, chunk framing, per-record AAD, transcript binding, and final manifest behavior.
 
-Every encrypt/decrypt call requires:
+## KeyDerivationHandler
 
-- Key bytes.
-- Nonce bytes.
-- Plaintext or ciphertext.
-- Associated data.
+KDF identifiers use the separate kdf: namespace. The initial V4 implementation is HKDF-SHA-256 as defined by RFC 5869.
 
-An absent logical AAD value is represented by an empty byte array. This prevents an implementation from silently ignoring AAD that another implementation authenticates.
+Inputs explicitly contain input key material, salt, context/info, and requested output length. Context values must be domain-separated by purpose. The current V4 design generates a fresh random CEK for each container and derives recipient-specific wrapping keys from KEM shared-secret material. The KEM shared secret is never used directly as an AES key.
 
-The handler declares key, nonce, and tag byte lengths. The ciphertext output includes the authentication tag. Decryption returns null on authentication failure; malformed inputs or unsupported sizes may throw. No unauthenticated plaintext may be returned.
+## Hash and compression
 
-Chunked use is coordinated by a separate versioned stream contract. A primitive handler does not invent per-chunk nonce or AAD rules.
+Majik File reuses Majik Signature's MajikHash and HashHandlerRegistry rather than defining an incompatible digest model. The V4 suite binds the content hash algorithm explicitly.
 
-## 4. KeyDerivationHandler
+Compression is performed before encryption. V4 schema 1 uses the frozen Zstandard stream profile. Custom CompressionCodec implementations are a V2 compatibility feature; they are rejected by V3 and V4 writers and must not be represented as negotiable V4 suite choices.
 
-KDF identifiers use the independent kdf: namespace. The first planned V4 implementation is kdf:hkdf-sha-256.
+Legacy compression metadata and codec lookup remain inside version-specific V1/V2/V3 compatibility handlers.
 
-The input model explicitly carries:
+## CryptoSuiteV4
 
-- Input keying material.
-- Salt.
-- Info/context.
-- Requested output length.
+CryptoSuiteV4 describes a reviewed combination of KEM identifier, KDF identifier, AEAD identifier, hash identifier, compression profile, and stream profile. It is not an arbitrary selection of otherwise available primitives.
 
-The protocol must use domain-separated info values for at least:
-- Content encryption key derivation, if a future suite derives rather than randomly generates a CEK.
-- Recipient CEK-wrapping keys.
-- Any future purpose-specific subkeys.
+A suite registry must reject unknown identifiers, incompatible protocol versions, KEM identifiers whose Majik Key purpose is not kem, unimplemented algorithms, disallowed maturity statuses, and unsupported combinations. A decoder must fail closed when a suite or handler is unavailable; it must never substitute a different algorithm based on key size or attempt implicit fallback.
 
-The current V4 proposal uses a fresh random CEK per output container and HKDF-derived per-recipient wrapping keys. It does not use the KEM shared secret directly as an AEAD key.
-
-## 5. Hash and compression integration
-
-Majik File should reuse the exported Majik Signature HashHandler / MajikHash abstractions rather than create an incompatible digest API.
-
-The current CompressionCodec contract remains the compression adapter. V4 records the codec identifier explicitly. Legacy V1–V3 interpretation remains in their version-specific readers and must not be retrofitted with V4 suite assumptions.
-
-## 6. CryptoSuiteV4 descriptor
-
-A CryptoSuiteV4 is a reviewed combination of KEM, KDF, AEAD, hash, compression, and stream profile. It is not an arbitrary bag of independently available primitives.
-
-The V4 suite registry implementation is a later milestone. At registration/selection time it must reject:
-
-- Unknown IDs.
-- IDs whose Majik Key purpose is not KEM.
-- Algorithms not implemented or not approved for writing.
-- Unsupported or unreviewed combinations.
-- Mismatched protocol versions and handler metadata.
-
-A decoder must never substitute a different algorithm when a requested suite is missing.
-
-## 7. Initial suite baseline
-
-The first V4 target remains:
+The initial V4 suite is:
 
 | Role | Algorithm |
 |---|---|
-| KEM | ML-KEM-768 |
+| KEM | ML-KEM-768 (FIPS 203) |
 | KDF | HKDF-SHA-256 |
-| Content AEAD | AES-256-GCM |
-| CEK wrapping | HKDF-derived wrapping key + authenticated encryption |
-| Hash | SHA-256 with an explicit ID |
+| AEAD | AES-256-GCM |
+| Hash | SHA-256 |
 | Compression | Zstandard |
-| Stream | Versioned authenticated chunk stream |
+| Stream | Authenticated chunk records with encrypted final manifest |
 
-Other Majik Key KEM IDs may be added through concrete handlers when the selected runtime implementation, key lifecycle, sizes, vectors, and interoperability tests are complete. An ID being present in Majik Key's registry does not automatically mean Majik File can use it.
+The exact identifiers, encoded transcripts, and byte ordering are specified normatively in the [V4 wire specification](./MJKB_V4_WIRE_SPEC.md).
 
-## 8. Identity and fingerprint semantics
+## Recipient and key lifecycle model
 
-Majik Key's account fingerprint identifies the account identity (currently the SHA-256 fingerprint of its X25519 public key). It is not the fingerprint of the ML-KEM public key.
+Majik Key's account fingerprint is the account identity fingerprint (currently SHA-256 of its X25519 public key). It is not an ML-KEM public-key fingerprint.
 
-Legacy MJKB V1–V3 recipient entries keep their existing account-fingerprint lookup semantics to preserve decryption compatibility.
+Legacy V1–V3 recipient lookup semantics are preserved for compatibility. V4 stores both account identity and a separate domain-separated KEM public-key fingerprint. A recipient entry binds its account identity, KEM KeyId, KEM fingerprint, KEM encapsulation, CEK wrapper, suite, and container context.
 
-V4 distinguishes:
-- identityFingerprint: the account fingerprint.
-- identityPublicKey: the account public identity.
-- kemKeyId: the specific KEM KeyId.
-- kemKeyFingerprint: a domain-separated digest binding the KEM identifier and raw KEM public key.
+In shared mode, the owner is an explicit recipient and each participant receives an independent authenticated CEK wrapper for the same content key. The file content is encrypted once. Shared mode reveals the authorized recipient list to readers of the container.
 
-The KEM-key fingerprint algorithm and exact domain-prefix bytes must be frozen in the final V4 wire specification and TypeScript/Rust vectors before implementation.
+In per-recipient mode, each output is an independent container with its own CEK, container identifier, KEM operation, wrapper, stream nonce base, encrypted stream, and manifest. Each output identifies only its intended recipient. The low-level distribution API requires a cleanup callback so completed outputs can be removed if later output generation fails.
 
-## 9. Phase 3 runtime implementation
+CEKs, KEM shared secrets, and wrapping keys must be short-lived. Native/Rust/WASM buffers can be explicitly cleared where supported. JavaScript runtime copies and garbage-collected values permit best-effort cleanup only; do not promise hard zeroization.
 
-The TypeScript runtime now supplies:
-- A Majik Key-backed ML-KEM-768 adapter and immutable KEM registry. By default, only stable, implemented KEM-purpose entries are accepted; experimental entries require explicit opt-in.
-- An AES-256-GCM adapter with mandatory AAD, explicit 32-byte key / 12-byte nonce / 16-byte tag metadata, authentication-failure null semantics, and cleanup of GCM/AES state.
-- An RFC 5869 HKDF-SHA-256 adapter with output-length bounds and zeroization of the extracted PRK.
-- Immutable AEAD, KDF, and compression registries. Compression reuses the existing CompressionCodec API.
-- Direct reuse and public re-export of Majik Signature's MajikHash and HashHandlerRegistry.
-- A suite registry that verifies all referenced KEM, KDF, AEAD, hash, compression, and explicitly approved stream-profile identifiers.
+## Public exports
 
-The initial V4 suite descriptor and stream-profile identifier are provisional metadata only. The stream framing, nonce schedule, HKDF transcript serialization, recipient AAD, CBOR encoding, and V4 writer are still Phase 4 work. Registering the descriptor does not mean MJKB V4 encryption/decryption is implemented.
+The root package re-exports the KEM, AEAD, KDF, compression, hash, suite, and transcript contracts/registries. The protocol API is exposed through MJKBV1, MJKBV2, MJKBV3, and MJKBV4 namespaces.
 
-## 10. Remaining work
+Application code should normally use MajikFile.create()/decrypt() or the composite MJKBV4 shared/per-recipient container functions. Low-level CBOR, transcript, record-framing, and primitive helpers are intended for protocol adapters, storage integrations, and conformance tests.
 
-- Freeze exact KDF info serialization and the complete recipient transcript in the V4 wire specification.
-- Implement and review the authenticated chunk stream, nonce schedule, and final manifest.
-- Add additional KEM adapters only when their Majik Key implementation and cross-language vectors are available.
-- Keep V1–V3 decryption behavior unchanged.
-- V4 is now the default TypeScript facade writer. Do not add new write-enabled suites or CLI commands until their own conformance and review gates are complete.
-
-
-## 11. V4 recipient key orchestration (PR #13)
-
-`MjkbV4RecipientKeyHandler` is the protocol orchestration layer above the stateless KEM, KDF, and AEAD adapters. It resolves the exact schema-1 suite through the immutable registries and does not choose algorithms from key lengths or fall back to another handler.
-
-Shared preparation requires an explicit owner identity and accepts additional public recipients. It rejects duplicate account fingerprints and duplicate KEM public-key fingerprints, enforces the 33-recipient bound, and sorts entries by raw UTF-8 account-fingerprint bytes. It generates one 16-byte container ID and one fresh 32-byte CEK, then independently encapsulates to each participant and wraps the same CEK with a recipient-specific HKDF-derived key, random 12-byte nonce, and the frozen wrapper AAD. No private key, shared secret, wrapping key, or CEK is serialized.
-
-Unwrapping selects the entry by the local Majik Key account fingerprint, compares the exact canonical public identity string, recomputes the fingerprint of the local selected KEM public key, and only then decapsulates. The wrapper AEAD authenticates the recovered key before it is returned. Recipient mismatch, decapsulation failure, and wrapper authentication failure share one outward decryption error.
-
-The returned contentKey is caller-owned and must be passed to the V4 stream layer and destroyed in a finally block using the returned destroy() method. JavaScript memory cleanup remains best-effort, not hard zeroization. PR #22 wires the completed V4 shared-container writer and authenticated reader into the `MajikFile` facade. Per-recipient distribution remains an explicit low-level V4 namespace API rather than the default `MajikFile.create()` behavior.
-
-## 12. Complete shared-mode container composition (PR #14)
-
-The explicit low-level `MJKBV4.encryptMjkbV4SharedContainer()` API composes `MjkbV4RecipientKeyHandler`, deterministic-CBOR schema-1 metadata, the fixed 21-byte header, and the authenticated chunk/manifest stream. It generates an independent 12-byte stream nonce base and passes the prepared shared CEK to the stream writer. The same CEK is wrapped once per explicit participant, while the content stream is encrypted exactly once.
-
-The matching `MJKBV4.decryptMjkbV4SharedContainer()` API reads and validates the bounded header and payload before KEM work, requires shared mode, selects the local account recipient, verifies its account public identity and KEM fingerprint, and authenticates the CEK wrapper. It then replays the exact metadata bytes and remaining source into the existing stream reader. Only the stream reader may commit plaintext, after its authenticated manifest, digest, size, decompression, and exact-EOF checks. Recipient selection or wrapper failure aborts the supplied staging sink before any stream decryption begins.
-
-The recovered CEK is caller-owned inside the orchestration boundary and is best-effort wiped after decryption. The high-level `MajikFile.decrypt()` facade now routes declared V4 files through this authenticated reader; the JSON legacy dispatcher remains V1–V3-only. These TypeScript APIs do not establish Rust interoperability or independently audited cryptographic security.
+Adding an algorithm handler does not automatically enable it for writing. A new production suite needs an explicit versioned wire contract, known-answer and negative vectors, cross-language conformance, implementation review, and independent security assessment.

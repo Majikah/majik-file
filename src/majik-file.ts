@@ -98,71 +98,39 @@ import {
 } from "@majikah/majik-key";
 
 /**
- * MajikFile
- * ----------------
- * Post-quantum binary file encryption. Platform-agnostic — this class
- * knows nothing about chat, threads, or storage backends. It owns exactly
- * what's needed to identify, describe, encrypt, and decrypt a file.
+ * Platform-neutral encrypted file-container model.
  *
- * For Majikah messaging-specific fields (R2 key, storage type, context,
- * chat/thread bindings, sharing), see MajikMessageFile, which extends this
- * class rather than duplicating any of its crypto logic.
+ * MajikFile creates and reads MJKB binary containers without depending on a
+ * storage provider, messaging model, account service, or network endpoint.
+ * New containers created by create() use MJKB V4; V1–V3 are retained as
+ * version-specific compatibility readers, with explicit V2/V3 writers.
  *
- * ─── Extensibility ───────────────────────────────────────────────────────
- *   Subclasses compose rather than override the crypto pipeline:
- *     - `_encryptCore()` (protected static) does hash → preprocess →
- *       compress → encrypt → encode, and is called directly by a
- *       subclass's own `create()` rather than inherited through it —
- *       subclasses have their own extra fields to layer on afterward.
- *     - `_preProcess()` and `_resolveCompressionPolicy()` are protected
- *       static hooks with generic no-op/mime-only defaults. A subclass
- *       overrides them (e.g. MajikMessageFile overrides `_preProcess` to
- *       convert certain FileContexts to WebP). Because `_encryptCore` calls
- *       `this._preProcess(...)` internally, and static `this` is late-bound
- *       to whichever class the method was actually invoked on, calling
- *       `MajikMessageFile._encryptCore(...)` correctly dispatches to
- *       MajikMessageFile's override — ordinary JS static polymorphism, no
- *       extra plumbing required.
- *   decrypt/sign/verify/encode/decode never need subclass awareness at
- *   all — they operate purely on bytes + identity.
+ * V4 uses a fixed header, deterministic-CBOR metadata, ML-KEM-768 recipient
+ * key establishment, HKDF-SHA-256 key derivation, AES-256-GCM authenticated
+ * records, and an encrypted final manifest. The exact wire contract is in
+ * docs/MJKB_V4_WIRE_SPEC.md.
  *
- * ─── Immutability ────────────────────────────────────────────────────────
- *   Instances are built exclusively through static factories (`create()`,
- *   `fromJSON()`, `fromJSONWithBlob()`) which call `_sealInstance()` as the
- *   last step. `Object.seal()` — not `freeze()` — is used deliberately:
- *   mutator methods (attachSignature, toggleSharing-style methods in the
- *   subclass, etc.) still need to reassign *existing* private fields; seal
- *   blocks adding or deleting properties (no prototype pollution / injected
- *   fields) while permitting exactly that. Sealing happens in the factory,
- *   not the constructor, so a subclass constructor has already set all of
- *   its own fields (via `super()` then its own assignments) before the
- *   object becomes sealed — no `new.target` gymnastics needed.
+ * The class facade accepts and returns complete byte arrays. Its create()
+ * method collects the encrypted V4 output in memory, and decrypt() returns
+ * the complete plaintext in memory. Use the MJKBV4 streaming namespace for
+ * bounded-memory storage integrations; decrypt sinks must remain unpublished
+ * until the final manifest and all stream checks pass.
  *
- * ─── Versioning ──────────────────────────────────────────────────────────
- *   Two independent version axes:
- *     - MJKB_VERSION: the .mjkb binary wire format (see mjkb-codec.ts).
- *     - schema_version (FILE_SCHEMA_VERSION): the JSON record shape. A
- *       record with no schema_version at all is legacy (pre-refactor) —
- *       see MajikMessageFile.isLegacyJSON() / fromLegacyJSON().
- *   kem_alg / cipher_alg are stamped on every new record (CRYPTO_SUITE) so
- *   a future suite change is a detectable, migratable fact.
+ * The library does not persist or manage private keys. Encryption accepts
+ * public identity material; decryption requires the recipient's local secret
+ * key. No key material is serialized into MajikFileJSON.
  *
- * ─── .mjkb binary format (v4 default; v1/v2/v3 remain readable) ────────
- *   [4   magic "MJKB"]
- *   [1   version]
- *   V4: a 21-byte header, deterministic-CBOR metadata, authenticated
- *       chunk records, and a final authenticated manifest.
- *   V1-V3 retain their version-specific JSON compatibility readers.
- *   `z` is an explicit "was this compressed" flag set at encrypt time —
- *   decrypt reads it directly instead of re-deriving a policy decision from
- *   context, which is what made the pre-refactor binary format secretly
- *   depend on a messaging-specific concept (FileContext). v1 binaries
- *   (which used `c` instead of `z`) remain readable through the explicit
- *   V1 protocol handler. An optional `ca` field alongside `z`
- *   names the compression algorithm when it isn't the built-in zstd
- *   default (see CompressionCodec, ZSTD_CODEC, COMPRESSION_SUITE) —
- *   absent `ca` always means zstd, so every binary produced before
- *   CompressionCodec existed decodes exactly as it always has.
+ * Instances are built through static factories and sealed after construction.
+ * Object.seal() prevents adding or removing fields while allowing supported
+ * mutation of existing signature, binary, and decrypted-cache fields.
+ *
+ * Subclasses may reuse the protected _encryptCore() pipeline and override
+ * the protected preprocessing/compression-policy hooks. The base class
+ * remains unaware of messaging or storage-specific concerns.
+ *
+ * Binary format version and JSON record schema version are independent:
+ * MJKB V4 is the current binary format, while FILE_SCHEMA_VERSION describes
+ * the persisted MajikFile metadata record shape.
  */
 
 // ── Batch / stats types ───────────────────────────────────────────────────
@@ -188,14 +156,7 @@ export interface EncryptCoreResult {
   resolvedMimeType: string | null;
   participants: MajikKeyAddress[];
   isGroup: boolean;
-  /**
-   * Compression algorithm actually used, or undefined if the file wasn't
-   * compressed at all, or was compressed with the default zstd codec.
-   * Mirrors payload.ca — undefined in both those cases keeps the default
-   * path's payload/JSON byte-for-byte identical to pre-CompressionCodec
-   * output. Only set when a non-default `compressor` was supplied AND the
-   * file was actually compressed.
-   */
+  /** Compression profile used, if the selected format applied compression. */
   compressionAlg?: string;
 }
 
@@ -208,10 +169,7 @@ export interface EncryptCoreInput {
   mimeType: string | null;
   bypassSizeLimit: boolean;
   compressionLevel?: number;
-  /**
-   * Custom compression codec to use in place of the built-in
-   * MajikCompressor/zstd for this encryption. @default ZSTD_CODEC
-   */
+  /** Custom legacy codec. Accepted only by the explicit V2 compatibility writer. */
   compressor?: CompressionCodec;
   /**
    * Opaque passthrough to `_preProcess()`. Base ignores it entirely. A
@@ -803,18 +761,31 @@ export class MajikFile {
   // ── CREATE ────────────────────────────────────────────────────────────────
 
   /**
-   * Encrypt a raw binary file and produce a base MajikFile instance. Use
-   * this directly for a generic encrypted-file use case; for Majikah
-   * messaging fields use MajikMessageFile.create() (or its quick-create
-   * wrappers) instead — they share this same crypto pipeline via
-   * _encryptCore(), not by inheriting this method.
+   * Encrypt plaintext into a shared-mode MJKB V4 container and return a
+   * sealed base MajikFile instance. The owner is an explicit recipient;
+   * options.recipients adds other public recipients.
+   *
+   * The facade assembles the final binary in memory. Use MJKBV4 streaming
+   * APIs for bounded-memory storage writes. Custom compression codecs are
+   * not accepted by this V4 writer.
+   *
+   * @param options File bytes, owner identity, record owner, and optional recipients/metadata.
+   * @returns A sealed MajikFile containing the V4 binary and record metadata.
+   * @throws MajikFileError for invalid identities, recipients, limits, or encoding failures.
    */
-  /** Create a new deterministic-CBOR MJKB V4 file by default. */
   static async create(options: MajikFileCreateOptions): Promise<MajikFile> {
     return MajikFile._createWithFormat(options, 4);
   }
 
-  /** Explicit V3 compatibility writer. New files should use create() (V4). */
+  /**
+   * Write an MJKB V3 compatibility container.
+   *
+   * Use create() for new files. V3 uses the historical JSON payload and
+   * authenticated chunk-stream profile; it does not accept custom codecs.
+   *
+   * @param options Same file and identity input as create().
+   * @returns A sealed instance backed by an MJKB V3 binary.
+   */
   static async createV3(options: MajikFileCreateOptions): Promise<MajikFile> {
     if (options.compressor) {
       throw MajikFileError.invalidInput(
@@ -825,9 +796,13 @@ export class MajikFile {
   }
 
   /**
-   * Explicit legacy-compatible writer for V2 whole-buffer containers.
-   * Custom compression codecs are supported only through this compatibility
-   * path until a codec is added to the frozen V4 suite.
+   * Write an MJKB V2 whole-buffer compatibility container.
+   *
+   * Use only when an existing consumer requires V2. This is the only
+   * facade writer that accepts a custom CompressionCodec.
+   *
+   * @param options Same file and identity input as create().
+   * @returns A sealed instance backed by an MJKB V2 binary.
    */
   static async createV2(options: MajikFileCreateOptions): Promise<MajikFile> {
     return MajikFile._createWithFormat(options, 2);
@@ -1435,13 +1410,22 @@ export class MajikFile {
   }
 
   /**
-   * Decrypt a .mjkb Blob, Uint8Array, or ArrayBuffer.
-   * @param options.compressors Custom codecs to try when the payload names
-   *        a non-zstd compression algorithm. Unnecessary for files created
-   *        with the default codec.
-   * @throws MajikFileError on wrong key, missing key entry, corrupt data,
-   *         format errors, or an unresolvable compression algorithm.
-   * @throws MajikKeyError if a MajikKey input is locked.
+   * Decrypt an MJKB V1–V4 artifact and return the complete plaintext buffer.
+   *
+   * V4 wrapper, records, final manifest, content digest, lengths, compression,
+   * and exact EOF are validated before plaintext is returned. This convenience
+   * facade is memory-buffered; use MJKBV4 streaming readers for large sources.
+   *
+   * The compressors option is for legacy containers naming a custom codec.
+   * It has no effect on the frozen V4 Zstandard profile.
+   *
+   * @param source Encrypted binary as Blob, Uint8Array, or ArrayBuffer.
+   * @param identity The local recipient identity or unlocked MajikKey.
+   * @param options Optional legacy compression codec registry.
+   * @returns Complete decrypted plaintext bytes.
+   * @throws MajikFileError for invalid input, wrong credentials, authentication,
+   * format, decompression, or compatibility failures.
+   * @throws MajikKeyError when a supplied MajikKey is locked or lacks key material.
    */
   static async decrypt(
     source: Blob | Uint8Array | ArrayBuffer,
@@ -1453,9 +1437,14 @@ export class MajikFile {
   }
 
   /**
-   * Decrypt a .mjkb binary and return the raw bytes together with the
-   * original filename, MIME type, and any attached signature.
-   * Does NOT verify the signature — pass it to file.verify() for that.
+   * Decrypt a container and return plaintext and file metadata.
+   * The optional signature input is deserialized only; it is not verified.
+   * Verify an attached signature separately with the appropriate verification API.
+   *
+   * @param source Encrypted binary as Blob, Uint8Array, or ArrayBuffer.
+   * @param identity Local decrypt identity.
+   * @param signatureRaw Optional serialized Majik Signature record.
+   * @param options Optional legacy compression codecs.
    */
   static async decryptWithMetadata(
     source: Blob | Uint8Array | ArrayBuffer,
@@ -1678,16 +1667,7 @@ export class MajikFile {
     };
   }
 
-  /**
-   * Restore a MajikFile from its serialised JSON representation.
-   * @param json   MajikFileJSON — must carry schema_version FILE_SCHEMA_VERSION or lower.
-   * @param binary Optional encrypted .mjkb bytes.
-   */
-  /**
-   * Peek at a binary's payload (if provided) to detect single vs group
-   * mode. Shared by fromJSON() here and in every subclass's own fromJSON()
-   * override, so this parsing logic exists exactly once.
-   */
+  /** Determine shared/group mode from structurally parsed binary metadata. */
   protected static _detectIsGroupFromBinary(
     binaryBytes: Uint8Array | null,
   ): boolean {
@@ -1703,6 +1683,15 @@ export class MajikFile {
     }
   }
 
+  /**
+   * Restore a metadata record and optionally attach its encrypted bytes.
+   * This synchronous, keyless operation validates the record schema but
+   * does not decrypt, authenticate, or migrate the supplied binary.
+   * Use fromJSONAndMigrateToV4() when predecessor reconstruction is required.
+   *
+   * @param json Serialized MajikFile metadata.
+   * @param binary Optional encrypted MJKB bytes.
+   */
   static fromJSON(
     json: MajikFileJSON,
     binary?: Uint8Array | ArrayBuffer | null,
@@ -1846,6 +1835,7 @@ export class MajikFile {
 
   // ── toMJKB / toBinaryBytes ────────────────────────────────────────────────
 
+  /** Return the attached encrypted binary as an application/vnd.majikah.bundle Blob. */
   toMJKB(): Blob {
     if (!this._binary) throw MajikFileError.missingBinary();
     return new Blob([this._binary as BlobPart], {
@@ -1927,6 +1917,10 @@ export class MajikFile {
     });
   }
 
+  /**
+   * Return the instance's backing encrypted byte array.
+   * The returned array is not copied; mutating it mutates this instance's binary.
+   */
   toBinaryBytes(): Uint8Array {
     if (!this._binary) throw MajikFileError.missingBinary();
     return this._binary;
@@ -2114,6 +2108,11 @@ export class MajikFile {
    * V1–V3 use their JSON payload validators; V4 uses the fixed-header and
    * deterministic-CBOR inspection parser. This does NOT authenticate or
    * decrypt encrypted content.
+   */
+  /**
+   * Perform structural validation of an MJKB V1–V4 binary.
+   * This does not authenticate ciphertext, validate a V4 final manifest,
+   * or verify an attached MJKS signature.
    */
   static isValidMJKB(data: Uint8Array | ArrayBuffer): boolean {
     try {
@@ -2366,6 +2365,12 @@ export class MajikFile {
    * @param options.strict If true, forces full trial decryption even on group match. Default: false.
    * @param options.compressors Needed only if `strict` triggers a full trial
    *        decrypt on a file compressed with a non-default codec.
+   */
+  /**
+   * Check recipient eligibility, optionally with a full authenticated decrypt.
+   * Without strict mode, V4 and legacy group files are checked by recipient
+   * fingerprint membership only; this is not cryptographic proof of access.
+   * Set strict: true to perform a real decrypt trial (requires the secret key).
    */
   static async canDecryptMJKB(
     source: Blob | Uint8Array | ArrayBuffer,

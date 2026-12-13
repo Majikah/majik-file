@@ -69,7 +69,11 @@ export interface StreamingProgress {
   totalBytes?: number;
 }
 
-/** Shared controls for large-file streaming operations. */
+/**
+ * Options for the legacy MJKB V3 streaming compatibility API.
+ * These controls do not select or configure the current MJKB V4 stream profile;
+ * use the MJKBV4 namespace for new streaming integrations.
+ */
 export interface MajikFileStreamingOptions {
   /** Chunk size in bytes. Defaults to 1 MiB; valid range is 64 KiB–8 MiB. */
   chunkSize?: number;
@@ -436,8 +440,10 @@ class ChunkEncryptWriter {
 }
 
 /**
- * Encrypt a ReadableStream / AsyncIterable into an MJKB v3 WritableStream.
- * The result is byte-compatible with the Rust reader/writer implementation.
+ * Encrypt a ReadableStream or AsyncIterable into an MJKB V3 WritableStream.
+ * This is a compatibility writer, not the default V4 writer. Use the
+ * composite functions in the MJKBV4 namespace for new V4 streaming output.
+ * The function does not buffer the complete source or encrypted output.
  */
 export async function encryptReaderToWriter(
   source: MajikFileByteSource,
@@ -855,7 +861,9 @@ function parseManifest(bytes: Uint8Array): {
 }
 
 /**
- * Decrypt an MJKB v3 ReadableStream / AsyncIterable into a WritableStream.
+ * Decrypt an MJKB V3 ReadableStream or AsyncIterable into a WritableStream.
+ * This is a compatibility reader for V3 only. For V4, use the authenticated
+ * MJKBV4 container reader with an unpublished transactional staging sink.
  * No complete encrypted file or plaintext file is retained by this function.
  */
 export async function decryptReaderToWriter(

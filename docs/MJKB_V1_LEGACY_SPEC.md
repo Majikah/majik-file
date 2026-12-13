@@ -1,12 +1,10 @@
 # MJKB V1 — Legacy Container Format Specification
 
-
-
-> **Scope notice (2026-12-13):** This is the historical specification for MJKB V1 (format byte 0x01). It is not the complete specification for every format currently implemented by Majik File. The current TypeScript implementation writes MJKB V3 and reads V1, V2, and V3. MJKB V4 is a proposal only; it is not implemented or emitted by this release.
+> **Scope:** This document describes only the historical MJKB V1 binary format (format byte 0x01). It is retained for compatibility and migration work. The current TypeScript facade writes MJKB V4 by default and reads V1–V4.
 >
-> - Project roadmap: [MASTERPLAN.md](./MASTERPLAN.md)
-> - Living implementation checklist: [IMPLEMENTATION_CHECKLIST.md](./IMPLEMENTATION_CHECKLIST.md)
-> - V4 proposal: [docs/MJKB_V4_PROPOSAL.md](./docs/MJKB_V4_PROPOSAL.md)
+> - Current V4 wire format: [MJKB_V4_WIRE_SPEC.md](./MJKB_V4_WIRE_SPEC.md)
+> - Reader and migration behavior: [COMPATIBILITY.md](./COMPATIBILITY.md)
+> - Security boundaries: [SECURITY_REVIEW.md](./SECURITY_REVIEW.md)
 
 [![Static Badge](https://img.shields.io/badge/IANA-vnd.majikah.bundle-green)](https://www.iana.org/assignments/media-types/application/vnd.majikah.bundle)
 
