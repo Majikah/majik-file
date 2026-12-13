@@ -319,7 +319,11 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Add regression tests for V4-default creation, explicit V3 compatibility writing, facade V4 decryption, and authenticated legacy-record reconstruction.
 - [ ] Complete TypeScript/Rust byte-for-byte parity, provenance-backed historical V1–V3 fixtures, and independent cryptographic review before stable release.
 
-**Implementation evidence:** TypeScript facade wiring and tests are included in this PR. Full Node 22/24 CI, CodeQL, and Socket validation must pass on the final PR head before review readiness.
+**Validation evidence on implementation head `6a0964efc38aaf6f7aa747c0f4d720ddc7ae94d2`:**
+- Node 22 and Node 24: Rust legacy GCM core tests, TypeScript type-check, lint, 17 test files / 254 tests (including 29 legacy-payload hardening cases), and package build all passed.
+- CodeQL JavaScript/TypeScript, Rust, and Actions analyses passed; the aggregate CodeQL check reported no new alerts in code changed by this PR.
+- Socket Security Project Report passed; Pull Request Alerts were skipped because the change introduced no dependency diff.
+- The implementation is TypeScript facade integration and does not claim Rust V4 wire interoperability or independent cryptographic review.
 ### PR #19 — two-pass V1/V2 streaming migration
 
 - `MajikFile.migrateToV4Adaptive()` now routes large V1/V2 Blobs to a version-compatible streaming decryptor rather than rejecting them.
@@ -468,3 +472,4 @@ Copy this into every implementation PR and update it before merge:
 | [PR #19](https://github.com/Majikah/majik-file/pull/19) | 2026-12-13 | Rust/WASM streaming AES-256-GCM legacy decryptor, key-copy zeroization, and two-pass transactional V1/V2-to-V4 streaming migration | Merged — Node 22/24 Rust tests, typecheck, lint, integration tests and build; CodeQL JavaScript/TypeScript + Actions; Socket checks passed on `8646d430` |
 | [PR #20](https://github.com/Majikah/majik-file/pull/20) | 2026-12-13 | RustCrypto GHASH replacement, GCM KAT/differential tests, streaming fuzz harness, and explicit legacy metadata-integrity provenance | Merged — Node 22/24, CodeQL, Socket, and 60-second cargo-fuzz passed on final head `afd8d7c`; merge commit `5bf9f94` |
 | [PR #21](https://github.com/Majikah/majik-file/pull/21) | 2026-12-13 | Bound and strictly validate V1/V2 JSON payloads, canonical recipient key material, and direct resolver inputs; preserve the historical 101-entry read ceiling; add adversarial tests and external-review guide | Merged — merge commit `fad21bd`; Node 22/24, CodeQL, and Socket checks passed |
+| [PR #22](https://github.com/Majikah/majik-file/pull/22) | 2026-12-13 | V4 default writer, authenticated V1–V4 facade decryption, and credential-backed legacy-record reconstruction | Node 22/24 (17 files, 254 tests), CodeQL JS/TS + Rust + Actions, and Socket checks passed on `6a0964e` |
