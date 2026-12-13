@@ -244,7 +244,7 @@ Exit codes: 0 success · 1 operation failure · 2 usage error · 130 cancelled.
     .option("--json", "Emit machine-readable JSON.")
     .action(async (options: RawOptions) => {
       const json = bool(options, "json");
-      await execute(() => runAlgorithms(json), json);
+      await execute(() => runAlgorithms(), json);
     });
 
   return program;
