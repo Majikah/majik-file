@@ -360,4 +360,4 @@ Copy this into every implementation PR and update it before merge:
 
 | [PR #13](https://github.com/Majikah/majik-file/pull/13) | 2026-12-13 | Shared-mode recipient key orchestration, authenticated CEK wrapping, local identity/KEM-key checks, explicit CEK lifecycle, and tests | Merged — Node 22/24 typecheck, lint, tests, build, and both CodeQL analyses passed |
 
-| [PR #14](https://github.com/Majikah/majik-file/pull/14) | 2026-12-13 | Complete low-level shared-container writer/reader composing recipient wrappers, deterministic CBOR/header, authenticated stream, and multi-recipient tests | Draft — CI/security validation pending |
+| [PR #14](https://github.com/Majikah/majik-file/pull/14) | 2026-12-13 | Complete low-level shared-container writer/reader composing recipient wrappers, deterministic CBOR/header, authenticated stream, and multi-recipient tests | Ready for review — Node 22/24 typecheck, lint, tests, build, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
