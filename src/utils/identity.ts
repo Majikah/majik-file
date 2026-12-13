@@ -157,24 +157,26 @@ export function normalizeMajikFileDecryptionIdentity(
     "identity.mlKemSecretKey",
   );
 
+  const maybePublic = candidate as Partial<MajikFileEncryptionIdentity>;
   const normalized: MajikFileDecryptionIdentity = {
     fingerprint: candidate.fingerprint,
     mlKemSecretKey: candidate.mlKemSecretKey,
+    ...(maybePublic.publicKey === undefined
+      ? {}
+      : { publicKey: maybePublic.publicKey }),
+    ...(maybePublic.mlKemPublicKey === undefined
+      ? {}
+      : { mlKemPublicKey: maybePublic.mlKemPublicKey }),
   };
-
-  const maybePublic = candidate as Partial<MajikFileEncryptionIdentity>;
-  if (maybePublic.publicKey !== undefined) {
-    assertPublicIdentity(maybePublic.publicKey, "identity.publicKey");
-    normalized.publicKey = maybePublic.publicKey;
+  if (normalized.publicKey !== undefined) {
+    assertPublicIdentity(normalized.publicKey, "identity.publicKey");
   }
-  if (maybePublic.mlKemPublicKey !== undefined) {
+  if (normalized.mlKemPublicKey !== undefined) {
     MajikFileValidator.assertMlKemPublicKey(
-      maybePublic.mlKemPublicKey,
+      normalized.mlKemPublicKey,
       "identity.mlKemPublicKey",
     );
-    normalized.mlKemPublicKey = maybePublic.mlKemPublicKey;
   }
-
   return normalized;
 }
 
