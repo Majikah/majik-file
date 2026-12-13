@@ -10,6 +10,7 @@ import { MajikFileError } from "../../core/error.js";
 import { shouldCompressMime } from "../../core/utils.js";
 import { decryptReaderToWriter } from "../../core/streaming.js";
 import type {
+  DecodedMjkb,
   MajikFileEncryptionIdentity,
   MajikFileIdentity,
   MajikFileRecipient,
