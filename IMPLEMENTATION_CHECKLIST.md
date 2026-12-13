@@ -340,4 +340,4 @@ Copy this into every implementation PR and update it before merge:
 | [PR #11](https://github.com/Majikah/majik-file/pull/11) | 2026-12-13 | Authenticated uncompressed V4 chunk stream, encrypted deterministic-CBOR final manifest, exact EOF/digest/size verification, and transactional staging sink | Merged — Node 22/24 CI and both CodeQL analyses passed |
 | [PR #12](https://github.com/Majikah/majik-file/pull/12) | 2026-12-13 | Incremental Zstandard V4 compression/decompression, one-frame and window validation, checksum verification, and bounded plaintext publication | Merged — Node 22/24 CI and both CodeQL analyses passed |
 
-| [PR #13](https://github.com/Majikah/majik-file/pull/13) | 2026-12-13 | Shared-mode recipient key orchestration, authenticated CEK wrapping, local identity/KEM-key checks, explicit CEK lifecycle, and tests | Draft — CI/security checks pending |
+| [PR #13](https://github.com/Majikah/majik-file/pull/13) | 2026-12-13 | Shared-mode recipient key orchestration, authenticated CEK wrapping, local identity/KEM-key checks, explicit CEK lifecycle, and tests | Draft — Node 22/24 typecheck, lint, tests, build, and both CodeQL analyses passed |
