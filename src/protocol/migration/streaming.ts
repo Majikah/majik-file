@@ -1,6 +1,7 @@
 import { SHA256 } from "@stablelib/sha256";
 import {
   MJKS_MAGIC,
+  MJKS_MAGIC_LEN,
   MJKS_OVERHEAD,
   MAX_FILE_SIZE_BYTES,
 } from "../../core/crypto/constants.js";
