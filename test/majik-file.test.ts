@@ -163,6 +163,15 @@ describe("MajikFile Class Unit Tests", () => {
           distributionMode: "shared",
         });
         await expect(MajikFile.decrypt(binary, alice.identity)).resolves.toEqual(DUMMY_DATA);
+        await expect(
+          MajikFile.canDecryptMJKB(binary, alice.identity),
+        ).resolves.toBe(true);
+        await expect(
+          MajikFile.canDecryptMJKB(binary, alice.identity, { strict: true }),
+        ).resolves.toBe(true);
+        await expect(
+          MajikFile.canDecryptMJKB(binary, bob.identity, { strict: true }),
+        ).resolves.toBe(false);
       },
       CRYPTO_TIMEOUT,
     );
