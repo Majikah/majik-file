@@ -43,16 +43,23 @@ export const MAX_GROUP_RECIPIENTS = 32;
  * - v1: legacy payload with a context field and inferred compression policy.
  * - v2: single-buffer AES-GCM ciphertext with an explicit compression flag.
  * - v3: chunked AES-GCM records, per-record AAD, and an authenticated manifest.
+ * - v4: deterministic-CBOR metadata and an authenticated, chunked stream.
  *
- * New files use v3. V1 and v2 remain readable; createV2() is the explicit
- * compatibility writer for consumers that have not adopted streaming v3.
+ * New files use v4. V1, V2, and V3 remain readable; createV2() and createV3()
+ * are explicit compatibility writers only.
  */
 export const MJKB_VERSION_LEGACY = 0x01;
 export const MJKB_VERSION_V2 = 0x02;
-export const MJKB_VERSION = 0x03;
-export const MJKB_SUPPORTED_VERSIONS = [
+export const MJKB_VERSION_V3 = 0x03;
+/** Latest MJKB wire-format version. */
+export const MJKB_VERSION = 0x04;
+export const MJKB_LEGACY_SUPPORTED_VERSIONS = [
   MJKB_VERSION_LEGACY,
   MJKB_VERSION_V2,
+  MJKB_VERSION_V3,
+] as const;
+export const MJKB_SUPPORTED_VERSIONS = [
+  ...MJKB_LEGACY_SUPPORTED_VERSIONS,
   MJKB_VERSION,
 ] as const;
 

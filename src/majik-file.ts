@@ -50,7 +50,13 @@ import {
 } from "./protocol/protocol-dispatcher.js";
 import type { MjkbInspectionResult } from "./protocol/protocol-dispatcher.js";
 import { MJKB_V4_FORMAT_VERSION } from "./core/crypto/transcripts/mjkb-v4.js";
-import { encryptMjkbV4SharedContainer } from "./protocol/v4/container.js";
+import {
+  decryptMjkbV4PerRecipientContainer,
+  decryptMjkbV4SharedContainer,
+  encryptMjkbV4SharedContainer,
+} from "./protocol/v4/container.js";
+import { parseMjkbV4Header } from "./protocol/v4/header.js";
+import type { MjkbV4DecryptIdentity } from "./protocol/v4/recipient-key-handler.js";
 import {
   isRecoverableMemoryPressure,
   migrateV1V2BlobToV4Stream,
@@ -218,8 +224,8 @@ export interface EncryptCoreInput {
    * entire static method hierarchy for a single, rarely-needed hook.
    */
   preProcessExtra?: unknown;
-  /** Binary format to write. New writes default to v3; v2 is compatibility-only. */
-  formatVersion?: 2 | 3;
+  /** Binary format to write. New writes default to V4; V2/V3 are compatibility-only. */
+  formatVersion?: 2 | 3 | 4;
 }
 
 export interface MajikFileInspection extends MjkbInspectionResult {
@@ -282,6 +288,13 @@ export interface MajikFileMigrationProvenance {
 export interface MajikFileV4MigrationResult {
   readonly binary: Uint8Array;
   readonly provenance: MajikFileMigrationProvenance;
+}
+
+/** A restored record whose predecessor binary was reconstructed as MJKB V4. */
+export interface MajikFileV4ReconstructionResult {
+  readonly file: MajikFile;
+  /** Null when the supplied source was already V4. */
+  readonly provenance: MajikFileMigrationProvenance | null;
 }
 
 /** Adaptive migration controls for a replayable Blob source and transactional destination. */
@@ -568,10 +581,101 @@ export class MajikFile {
       const compress = this._resolveCompressionPolicy(resolvedMimeType);
       const codec = input.compressor ?? ZSTD_CODEC;
 
-      // Standard files use the same authenticated MJKB v3 chunk stream as
-      // Rust. Arbitrary user codecs retain the interoperable v2 buffer format
-      // until a cross-language streaming codec contract exists.
-      if ((input.formatVersion ?? 3) === 3 && !input.compressor) {
+      const formatVersion = input.formatVersion ?? 4;
+
+      if (formatVersion === 4) {
+        if (input.compressor) {
+          throw MajikFileError.invalidInput(
+            "MJKB V4 uses its frozen Zstandard codec. Custom CompressionCodec implementations require the explicit legacy V2 writer.",
+          );
+        }
+
+        const cleanedRecipients = deduplicateRecipients(
+          input.recipients,
+          input.identity.fingerprint,
+        );
+        MajikFileValidator.assertRecipientLimit(
+          cleanedRecipients.length,
+          MAX_GROUP_RECIPIENTS,
+        );
+
+        const chunks: Uint8Array[] = [];
+        try {
+          const encrypted = await encryptMjkbV4SharedContainer(
+            processedBytes,
+            new WritableStream<Uint8Array>({
+              write(chunk) {
+                chunks.push(chunk.slice());
+              },
+            }),
+            {
+              owner: input.identity,
+              recipients: cleanedRecipients,
+              file: {
+                name: input.originalName,
+                mimeType: resolvedMimeType,
+                // V4 binds the byte length of the exact stream plaintext.
+                // The record's legacy size_original field remains the raw
+                // caller input length, matching the existing record contract.
+                originalSize: BigInt(processedBytes.byteLength),
+              },
+            },
+            {
+              compressionApplied: compress,
+              compressionLevel: input.compressionLevel ?? 6,
+              maxBytes: input.bypassSizeLimit
+                ? BigInt(Number.MAX_SAFE_INTEGER)
+                : BigInt(MAX_FILE_SIZE_BYTES),
+              maxTransformedBytes: input.bypassSizeLimit
+                ? BigInt(Number.MAX_SAFE_INTEGER)
+                : BigInt(MAX_FILE_SIZE_BYTES),
+            },
+          );
+
+          const sizeStored = chunks.reduce((total, chunk) => {
+            const next = total + chunk.byteLength;
+            if (!Number.isSafeInteger(next)) {
+              throw MajikFileError.sizeExceeded(
+                Number.MAX_SAFE_INTEGER,
+                Number.MAX_SAFE_INTEGER,
+              );
+            }
+            return next;
+          }, 0);
+          const binary = new Uint8Array(sizeStored);
+          let offset = 0;
+          for (const chunk of chunks) {
+            binary.set(chunk, offset);
+            offset += chunk.byteLength;
+            secureFill(chunk);
+          }
+
+          const ivHex = Array.from(encrypted.metadata.header.nonceBase)
+            .map((byte) => byte.toString(16).padStart(2, "0"))
+            .join("");
+          return {
+            binary,
+            ivHex,
+            fileHash,
+            sizeOriginal: raw.byteLength,
+            sizeStored,
+            resolvedMimeType,
+            participants: [
+              input.identity.publicKey,
+              ...cleanedRecipients.map((recipient) => recipient.publicKey),
+            ],
+            isGroup: cleanedRecipients.length > 0,
+            compressionAlg: compress ? COMPRESSION_SUITE.alg : undefined,
+          };
+        } catch (error) {
+          for (const chunk of chunks) secureFill(chunk);
+          throw error;
+        }
+      }
+
+      // V3 remains an explicit predecessor writer for compatibility tests
+      // and consumers that have not moved to deterministic-CBOR V4.
+      if (formatVersion === 3 && !input.compressor) {
         const { binary, result } = await encryptBytesToMjkbV3(
           processedBytes,
           input.identity,
@@ -706,14 +810,20 @@ export class MajikFile {
    * wrappers) instead — they share this same crypto pipeline via
    * _encryptCore(), not by inheriting this method.
    */
-  /** Create a new MJKB v3 file by default. */
+  /** Create a new deterministic-CBOR MJKB V4 file by default. */
   static async create(options: MajikFileCreateOptions): Promise<MajikFile> {
+    return MajikFile._createWithFormat(options, 4);
+  }
+
+  /** Explicit V3 compatibility writer. New files should use create() (V4). */
+  static async createV3(options: MajikFileCreateOptions): Promise<MajikFile> {
     return MajikFile._createWithFormat(options, 3);
   }
 
   /**
-   * Explicit legacy-compatible writer for downstream consumers that still
-   * require the whole-buffer MJKB v2 layout. New integrations should use v3.
+   * Explicit legacy-compatible writer for V2 whole-buffer containers.
+   * Custom compression codecs are supported only through this compatibility
+   * path until a codec is added to the frozen V4 suite.
    */
   static async createV2(options: MajikFileCreateOptions): Promise<MajikFile> {
     return MajikFile._createWithFormat(options, 2);
@@ -721,7 +831,7 @@ export class MajikFile {
 
   private static async _createWithFormat(
     options: MajikFileCreateOptions,
-    formatVersion: 2 | 3,
+    formatVersion: 2 | 3 | 4,
   ): Promise<MajikFile> {
     const {
       data,

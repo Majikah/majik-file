@@ -339,7 +339,7 @@ function recipientEnvelope(metadata: MjkbV4ParsedMetadata): MjkbV4RecipientKeyEn
 async function decryptMjkbV4ContainerWithMode(
   source: MjkbV4ByteSource,
   staging: MjkbV4StagingSink,
-  identity: MajikFileIdentity,
+  identity: MjkbV4DecryptIdentity,
   expectedMode: MjkbV4DistributionMode,
   options: MjkbV4SharedContainerDecryptOptions = {},
 ): Promise<MjkbV4DecryptionResult> {
@@ -903,7 +903,7 @@ export async function encryptMjkbV4PerRecipientDistribution(
 export async function decryptMjkbV4SharedContainer(
   source: MjkbV4ByteSource,
   staging: MjkbV4StagingSink,
-  identity: MajikFileIdentity,
+  identity: MjkbV4DecryptIdentity,
   options: MjkbV4SharedContainerDecryptOptions = {},
 ): Promise<MjkbV4DecryptionResult> {
   return decryptMjkbV4ContainerWithMode(source, staging, identity, "shared", options);

@@ -67,6 +67,15 @@ export interface MjkbV4RecipientKeyHandlerOptions {
   readonly randomBytes?: (length: number) => Uint8Array;
 }
 
+/**
+ * Decryption may use a full MajikFileIdentity or the legacy-compatible
+ * fingerprint + ML-KEM secret-key shape. When public identity/KEM material
+ * is supplied, it is additionally checked against the recipient envelope.
+ */
+export type MjkbV4DecryptIdentity =
+  Pick<MajikFileIdentity, "fingerprint" | "mlKemSecretKey"> &
+  Partial<Pick<MajikFileEncryptionIdentity, "publicKey" | "mlKemPublicKey">>;
+
 interface RecipientCandidate {
   readonly identityFingerprint: string;
   readonly identityPublicKey: string;
@@ -417,13 +426,16 @@ export class MjkbV4RecipientKeyHandler {
   }
 
   /**
-   * Selects by account fingerprint, verifies the canonical public identity and
-   * recomputes the local KEM public-key fingerprint before decapsulation.
+   * Selects by account fingerprint. When the caller supplies public identity
+   * and KEM public-key material, both are bound to the recipient envelope and
+   * checked before decapsulation. The minimal legacy-compatible decrypt
+   * identity remains supported: in that case the authenticated wrapper and
+   * secret-key decapsulation establish access without a local public-key check.
    * All recipient/decapsulation/wrapper failures return one decryption error.
    */
   async unwrapRecipient(
     envelope: MjkbV4RecipientKeyEnvelope,
-    identity: MajikFileIdentity,
+    identity: MjkbV4DecryptIdentity,
   ): Promise<Uint8Array> {
     let sharedSecret: Uint8Array | undefined;
     let wrappingKey: Uint8Array | undefined;
@@ -439,17 +451,17 @@ export class MjkbV4RecipientKeyHandler {
       }
 
       const identityFingerprint = identity?.fingerprint as string;
-      const identityPublicKey = identity?.publicKey as string;
       utf8Bytes(identityFingerprint, "identity fingerprint", IDENTITY_TEXT_MAX_BYTES);
-      utf8Bytes(identityPublicKey, "identity public key", IDENTITY_TEXT_MAX_BYTES);
       const matches = envelope.recipients.filter(
         (recipient) => recipient.identityFingerprint === identityFingerprint,
       );
       if (matches.length !== 1) throw new Error("Recipient identity does not match");
       const recipient = matches[0]!;
+      const identityPublicKey = identity.publicKey ?? recipient.identityPublicKey;
+      utf8Bytes(identityPublicKey, "identity public key", IDENTITY_TEXT_MAX_BYTES);
 
       if (
-        recipient.identityPublicKey !== identityPublicKey ||
+        (identity.publicKey !== undefined && recipient.identityPublicKey !== identityPublicKey) ||
         recipient.kemKeyId !== this.kem.keyId ||
         recipient.wrapping?.algorithm !== this.encryption.id ||
         !(recipient.wrapping.nonce instanceof Uint8Array) ||
@@ -460,23 +472,25 @@ export class MjkbV4RecipientKeyHandler {
         throw new Error("Recipient metadata does not match the local identity");
       }
 
-      assertHandlerLength(
-        identity.mlKemPublicKey,
-        this.kem.sizes.publicKey,
-        "local KEM public key",
-      );
+      if (identity.mlKemPublicKey !== undefined) {
+        assertHandlerLength(
+          identity.mlKemPublicKey,
+          this.kem.sizes.publicKey,
+          "local KEM public key",
+        );
+        const localFingerprint = computeMjkbV4KemPublicKeyFingerprint(
+          this.kem.keyId,
+          identity.mlKemPublicKey,
+        );
+        if (!equalBytes(localFingerprint, recipient.kemKeyFingerprint)) {
+          throw new Error("Local KEM public-key fingerprint does not match");
+        }
+      }
       assertHandlerLength(
         identity.mlKemSecretKey,
         this.kem.sizes.secretKey,
         "local KEM secret key",
       );
-      const localFingerprint = computeMjkbV4KemPublicKeyFingerprint(
-        this.kem.keyId,
-        identity.mlKemPublicKey,
-      );
-      if (!equalBytes(localFingerprint, recipient.kemKeyFingerprint)) {
-        throw new Error("Local KEM public-key fingerprint does not match");
-      }
 
       sharedSecret = await this.kem.decapsulate({
         encapsulation: recipient.encapsulation,
