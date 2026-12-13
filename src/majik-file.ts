@@ -1433,15 +1433,17 @@ export class MajikFile {
    * Decrypt an MJKB V1–V4 artifact and return the complete plaintext buffer.
    *
    * V4 wrapper, records, final manifest, content digest, lengths, compression,
-   * and exact EOF are validated before plaintext is returned. This convenience
-   * facade is memory-buffered; use MJKBV4 streaming readers for large sources.
+   * output limit, and exact EOF are validated before plaintext is returned.
+   * This convenience facade defaults to a 100 MiB V4 plaintext ceiling and is
+   * memory-buffered; use MJKBV4 streaming readers for larger sources.
    *
-   * The compressors option is for legacy containers naming a custom codec.
-   * It has no effect on the frozen V4 Zstandard profile.
+   * maxBytes, maxTransformedBytes, maxZstdWindowBytes, and maxExpansionRatio
+   * configure V4 resource limits. The compressors option applies only to
+   * legacy containers naming a custom codec.
    *
    * @param source Encrypted binary as Blob, Uint8Array, or ArrayBuffer.
    * @param identity The local recipient identity or unlocked MajikKey.
-   * @param options Optional legacy compression codec registry.
+   * @param options V4 resource ceilings and optional legacy compression codecs.
    * @returns Complete decrypted plaintext bytes.
    * @throws MajikFileError for invalid input, wrong credentials, authentication,
    * format, decompression, or compatibility failures.
@@ -1464,7 +1466,7 @@ export class MajikFile {
    * @param source Encrypted binary as Blob, Uint8Array, or ArrayBuffer.
    * @param identity Local decrypt identity.
    * @param signatureRaw Optional serialized Majik Signature record.
-   * @param options Optional legacy compression codecs.
+   * @param options V4 resource ceilings and optional legacy compression codecs.
    */
   static async decryptWithMetadata(
     source: Blob | Uint8Array | ArrayBuffer,
@@ -2426,14 +2428,16 @@ export class MajikFile {
 
       // 2. Single File or Strict Check: Requires full ML-KEM + AES trial decrypt
       if ("mlKemSecretKey" in identity) {
-        const {
-          strict: _strict,
-          ...decryptOptions
-        } = options;
         await MajikFile._decryptCore(
           raw,
           identity as MajikFileDecryptIdentity,
-          decryptOptions,
+          {
+            compressors: options.compressors,
+            maxBytes: options.maxBytes,
+            maxTransformedBytes: options.maxTransformedBytes,
+            maxZstdWindowBytes: options.maxZstdWindowBytes,
+            maxExpansionRatio: options.maxExpansionRatio,
+          },
         );
         return true;
       }
