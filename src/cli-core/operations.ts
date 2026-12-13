@@ -427,9 +427,9 @@ export async function runDecrypt(options: DecryptOptions): Promise<CliResult> {
   const inspection = await inspectFile(options.input);
   const outputPath = outputForDecryption(options.input, options.output);
   const loaded = await loadKeyFile(options.key);
-  await unlockKey(loaded.key, { passphraseStdin: options.passphraseStdin });
 
   try {
+    await unlockKey(loaded.key, { passphraseStdin: options.passphraseStdin });
     if (inspection.version === 4) {
       const trailer = await locateSignatureTrailer(options.input, info.size);
       const headerBytes = await readPrefix(options.input, 21);
@@ -554,8 +554,8 @@ export async function runValidate(options: ValidateOptions): Promise<CliResult> 
   }
 
   const loaded = await loadKeyFile(options.verifyWith);
-  await unlockKey(loaded.key, { passphraseStdin: options.passphraseStdin });
   try {
+    await unlockKey(loaded.key, { passphraseStdin: options.passphraseStdin });
     if (inspection.version === 4) {
       const trailer = await locateSignatureTrailer(options.input, info.size);
       const headerBytes = await readPrefix(options.input, 21);
