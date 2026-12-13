@@ -13,7 +13,7 @@ These are **runtime-generated protocol compatibility vectors**, not frozen histo
 | V3 | V1, V2, V3 | retained V1/V2 readers + V3 stream reader |
 | V4 | V1, V2, V3, V4 | all legacy handlers + V4 CBOR inspector and explicit authenticated container reader |
 
-The matrix tests the cumulative release contract against the production handlers retained in the current checkout. It is not a historical execution of archived V1/V2/V3 package builds. The V4 row is the key regression gate: a current V4-capable checkout must still inspect and decrypt every predecessor format.
+The matrix tests the cumulative compatibility contract against the version-specific production handlers retained in the current checkout. It is not a historical execution of archived V1/V2/V3 package builds. The V4 row is the key regression gate: the current V4-capable checkout must inspect and decrypt every predecessor format. The earlier reader-generation rows are explicit contract assertions over the predecessor set, not execution of old SDK binaries.
 
 ## Runtime fixture construction
 

@@ -257,7 +257,7 @@ Legacy V1–V3 single-recipient payloads do not expose an account fingerprint, a
 V4 inspection validates the fixed header and deterministic-CBOR schema-1 payload and requires a non-empty encrypted body. It does not authenticate record ciphertexts or the final encrypted manifest, decrypt, decompress, or verify an optional MJKS signature. `cryptographicIntegrity` is explicitly `not-verified`; `signatureAttached` means a structurally sized MJKS trailer is present, not that the signature is valid.
 
 Inspection is a read-only metadata operation. It does not create an in-memory plaintext model, migrate bytes, or enable V4 writing through the stable facade.
-### 6.2 Cumulative predecessor compatibility and first migration increment
+### 6.2 Cumulative predecessor compatibility and automatic V4 migration
 
 PR #17 adds a runtime-generated compatibility matrix for V1, V2, V3, and V4. The intended reader contract is cumulative: V1 reads V1; V2 reads V1/V2; V3 reads V1/V2/V3; and V4 reads V1/V2/V3/V4. The suite builds predecessor containers with the repository's V1 legacy builder and V2/V3/V4 writers, then exercises the actual inspection, structural-validation, parse, and decrypt paths. These generated vectors are not provenance-backed historical artifacts and do not replace the frozen compatibility corpus.
 
@@ -398,7 +398,7 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 | 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Complete — PR #6 merged at ab908e93; runtime adapters, immutable registries, and provisional suite validation are in main |
 | 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PRs #7–#14 merged. TypeScript has deterministic-CBOR metadata, the fixed header, authenticated streaming, bounded Zstandard, recipient wrapping, and shared-container composition. Rust parity, historical fixtures, cross-language fixtures, and independent review remain release gates; V4 is not connected to the public facade or enabled as a writer |
 | 5 | Implement independent per-recipient encryption and distribution manifests | In progress — PR #15 adds TypeScript one-recipient containers, owner-inclusive typed distribution, bounded concurrent streaming, source-digest consistency checks, isolated-decryption tests, cancellation, and rollback hooks. A standalone on-disk distribution manifest and spool/tee optimization remain deferred |
-| 6 | Add migration APIs and versioned package exports | In progress — PR #16 added V1–V4 inspection; PR #17 adds the cumulative generated-fixture reader matrix and authenticated V1-to-V3 migration with source provenance. V2/V3 migration, V4 migration export, package subpath exports, and facade write selection remain open |
+| 6 | Add migration APIs and versioned package exports | In progress — PR #16 added V1–V4 inspection; PR #17 adds cumulative runtime-generated predecessor compatibility and automatic authenticated V1/V2/V3-to-V4 migration with source provenance. Streaming storage migration, package subpath exports, and facade write selection remain open |
 | 7 | Add Commander CLI and CLI-core operations | Planned |
 | 8 | Complete Rust V4 parity and shared vectors | Planned |
 | 9 | Security review, large-file/performance hardening, documentation, release rehearsal | Planned |
