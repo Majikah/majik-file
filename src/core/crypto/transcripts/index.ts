@@ -1,0 +1,23 @@
+export {
+  buildMjkbV4ChunkAad,
+  buildMjkbV4ManifestAad,
+  buildMjkbV4RecipientWrapAad,
+  buildMjkbV4RecipientWrapKeyInfo,
+  buildMjkbV4RecipientWrapKeySalt,
+  computeMjkbV4KemPublicKeyFingerprint,
+  computeMjkbV4MetadataDigest,
+  deriveMjkbV4RecipientWrappingKey,
+  deriveMjkbV4StreamNonce,
+  encodeMjkbV4Lp16,
+  MJKB_V4_CONTAINER_ID_BYTES,
+  MJKB_V4_FORMAT_VERSION,
+  MJKB_V4_HEADER_BYTES,
+  MJKB_V4_MAX_DATA_CIPHERTEXT_BYTES,
+  MJKB_V4_MAX_MANIFEST_CIPHERTEXT_BYTES,
+  MJKB_V4_MAX_PAYLOAD_BYTES,
+  MJKB_V4_MAX_RECORD_COUNTER,
+  MJKB_V4_MIN_CIPHERTEXT_BYTES,
+  MJKB_V4_NONCE_BYTES,
+  MJKB_V4_SHA256_BYTES,
+} from "./mjkb-v4.js";
+export type { MjkbV4RecipientTranscriptContext } from "./mjkb-v4.js";
