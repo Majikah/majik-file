@@ -105,7 +105,7 @@ describe("MJKB V4 cryptographic transcript bytes", () => {
 
   it("builds exact data-chunk and final-manifest AAD", () => {
     const digest = Uint8Array.from(
-      "2f337a49340cf5579f2b09c16b606ca12c8e20534a2a090eb198c7c6827d134e"
+      "fc10222e8fec1fb3f3a9f6ee8c123476bbdbcdd6aac91e200cc1e6424addab45"
         .match(/../g)!
         .map((byte) => Number.parseInt(byte, 16)),
     );
