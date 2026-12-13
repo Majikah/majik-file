@@ -7,6 +7,13 @@ import {
   MJKB_V4_MIN_CIPHERTEXT_BYTES,
 } from "../../core/crypto/transcripts/mjkb-v4.js";
 
+export {
+  MJKB_V4_MAX_DATA_CIPHERTEXT_BYTES,
+  MJKB_V4_MAX_MANIFEST_CIPHERTEXT_BYTES,
+  MJKB_V4_MAX_RECORD_COUNTER,
+  MJKB_V4_MIN_CIPHERTEXT_BYTES,
+} from "../../core/crypto/transcripts/mjkb-v4.js";
+
 export const MJKB_V4_RECORD_HEADER_BYTES = 13;
 export const MJKB_V4_DATA_RECORD_TYPE = 0x01;
 export const MJKB_V4_MANIFEST_RECORD_TYPE = 0x02;
