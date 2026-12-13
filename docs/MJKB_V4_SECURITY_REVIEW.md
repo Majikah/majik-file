@@ -106,3 +106,8 @@ The TypeScript distribution API creates one standalone schema-1 V4 container per
 The tests cover owner-first cardinality for ten participants, authorized per-recipient decryption, rejection of another recipient's identity, wrapper transplantation between containers, digest mismatch between source-factory invocations, cancellation, concurrency bounds, and rollback of already-completed outputs. The source factory is reopened for every recipient and the implementation compares the resulting plaintext digest; it does not buffer complete inputs or outputs. Durable-storage integrations must implement the required cleanup callback.
 
 This evidence is TypeScript-only and is not an independent cryptographic audit. A separate distribution-manifest file, bounded source spool/tee optimization, Rust implementation and cross-language vectors, historical V1–V3 fixtures, public-facade integration, and independent cryptographic review remain open. Public V4 writing remains disabled.
+
+
+### PR #16 — read-only inspection boundary
+
+The version-neutral TypeScript inspection API parses public V1–V3 JSON payload metadata and V4 fixed-header/deterministic-CBOR metadata without a private key. It reports unknown legacy fields as unavailable rather than inferring them. V4 inspection confirms a non-empty encrypted body but does not authenticate record ciphertexts or the final encrypted manifest. A detected MJKS trailer is reported as attached only; signature authenticity is not checked. This is metadata inspection evidence, not a cryptographic validation or security audit.

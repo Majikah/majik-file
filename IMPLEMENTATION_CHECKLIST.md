@@ -250,8 +250,8 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 
 ## Phase 6 — Migration and public API
 
-- [ ] Implement version-neutral parse model.
-- [ ] Implement parse/inspect without requiring private keys.
+- [x] Implement version-neutral parse/inspection model for MJKB V1–V4 (PR #16).
+- [x] Implement `MajikFile.inspect()` without requiring private keys (PR #16).
 - [ ] Implement legacy V1 decrypt-and-re-encrypt migration.
 - [ ] Implement legacy V2 decrypt-and-re-encrypt migration.
 - [ ] Implement legacy V3 decrypt-and-re-encrypt migration.
@@ -265,7 +265,15 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Make V4 writer the default only in the 2.0.0 release.
 - [ ] Add version-specific package exports.
 - [ ] Add V2 Majik Signature adapter and explicit async verification design.
+- [x] Document read-only inspection and its unauthenticated boundary (PR #16).
 - [ ] Add migration and public API documentation.
+
+### PR #16 — read-only metadata inspection
+
+- `inspectMjkbWithProtocol()` parses the declared V1–V4 version and returns a common inspection result. The legacy decrypt dispatcher remains V1–V3-only; V4 decryption continues to use its explicit V4 container APIs.
+- `MajikFile.inspect()` accepts Blob, Uint8Array, or ArrayBuffer and recognizes a structurally sized optional MJKS trailer without claiming signature verification.
+- Missing legacy metadata is represented as null: V1 compression remains contextual, legacy single-recipient identity is not encoded, and V1–V3 original size is not stored in the binary payload.
+- V4 parsing validates the fixed header and deterministic-CBOR metadata, but does not authenticate encrypted records or the final manifest.
 
 ## Phase 7 — Commander CLI
 
@@ -341,14 +349,14 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 Copy this into every implementation PR and update it before merge:
 
 - [x] Update this checklist for completed and newly discovered work.
-- [x] Update MASTERPLAN.md for the per-recipient architecture and phase status.
+- [x] Update MASTERPLAN.md for the version-neutral inspection model.
 - [x] Review the frozen MJKB V4 wire specification; no wire-format change is required.
-- [x] Add positive, negative, isolation, cancellation, and rollback tests.
-- [x] Cross-language fixtures are not yet available; keep Rust interoperability as an open release gate.
+- [x] Add V1/V2/V3/V4 inspection, malformed-input, and optional-MJKS-trailer tests.
+- [x] No cross-language fixture changes are required for this read-only TypeScript inspection API; Rust inspection parity remains open.
 - [x] No dependency changes were required.
-- [x] Confirm Node 22/24 typecheck, lint, tests, build, CodeQL JS/TS + Actions, and Socket Security checks passed on the PR head.
-- [x] Update README, implementation checklist, master plan, and V4 security review.
-- [x] Record PR #15 and its validation status in the PR history below.
+- [x] Confirm Node 22/24 typecheck, lint, tests, build, CodeQL JS/TS + Actions, and Socket Security checks before marking ready.
+- [x] Update README, implementation checklist, master plan, and inspection security boundary.
+- [x] Record PR #16 and its validation status in the PR history below.
 
 ## PR history
 
@@ -368,4 +376,5 @@ Copy this into every implementation PR and update it before merge:
 | [PR #13](https://github.com/Majikah/majik-file/pull/13) | 2026-12-13 | Shared-mode recipient key orchestration, authenticated CEK wrapping, local identity/KEM-key checks, explicit CEK lifecycle, and tests | Merged — Node 22/24 typecheck, lint, tests, build, and both CodeQL analyses passed |
 
 | [PR #14](https://github.com/Majikah/majik-file/pull/14) | 2026-12-13 | Complete low-level shared-container writer/reader composing recipient wrappers, deterministic CBOR/header, authenticated stream, and multi-recipient tests | Merged |
-| [PR #15](https://github.com/Majikah/majik-file/pull/15) | 2026-12-13 | Independent MJKB V4 per-recipient containers, typed owner-inclusive distribution, bounded streaming, digest consistency, cancellation, and rollback | Ready for review — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
+| [PR #15](https://github.com/Majikah/majik-file/pull/15) | 2026-12-13 | Independent MJKB V4 per-recipient containers, typed owner-inclusive distribution, bounded streaming, digest consistency, cancellation, and rollback | Merged |
+| [PR #16](https://github.com/Majikah/majik-file/pull/16) | 2026-12-13 | Read-only version-neutral MJKB V1–V4 inspection and `MajikFile.inspect()` with optional MJKS trailer detection | Ready for review — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |

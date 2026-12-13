@@ -44,7 +44,11 @@ import {
   ZSTD_CODEC,
 } from "./core/compressor/majik-compressor.js";
 import { encryptBytesToMjkbV3 } from "./core/streaming.js";
-import { decryptMjkbWithProtocol } from "./protocol/protocol-dispatcher.js";
+import {
+  decryptMjkbWithProtocol,
+  inspectMjkbWithProtocol,
+} from "./protocol/protocol-dispatcher.js";
+import type { MjkbInspectionResult } from "./protocol/protocol-dispatcher.js";
 import type {
   MajikFileJSON,
   MajikFileCreateOptions,
@@ -207,6 +211,11 @@ export interface EncryptCoreInput {
   preProcessExtra?: unknown;
   /** Binary format to write. New writes default to v3; v2 is compatibility-only. */
   formatVersion?: 2 | 3;
+}
+
+export interface MajikFileInspection extends MjkbInspectionResult {
+  /** True when a structurally sized MJKS trailer is attached; the signature is not verified. */
+  readonly signatureAttached: boolean;
 }
 
 export class MajikFile {
@@ -742,6 +751,57 @@ export class MajikFile {
       "identity.mlKemSecretKey",
     );
     return { fingerprint, mlKemSecretKey: mlKemSecretKey! };
+  }
+
+  /**
+   * Inspect public MJKB V1–V4 metadata without decrypting the file or
+   * requiring a private key. Blob input is read into memory.
+   *
+   * Structural parsing does not authenticate encrypted content, validate a
+   * final AEAD manifest, or verify an optional MJKS signature. The returned
+   * cryptographicIntegrity field is therefore always "not-verified".
+   */
+  static async inspect(
+    source: Blob | Uint8Array | ArrayBuffer,
+  ): Promise<MajikFileInspection> {
+    const input = await normaliseToUint8ArrayAsync(source);
+    let body = input;
+    let signatureAttached = false;
+
+    const hasTrailerMagic =
+      input.byteLength >= MJKS_MAGIC_LEN &&
+      input[input.byteLength - 4] === MJKS_MAGIC[0] &&
+      input[input.byteLength - 3] === MJKS_MAGIC[1] &&
+      input[input.byteLength - 2] === MJKS_MAGIC[2] &&
+      input[input.byteLength - 1] === MJKS_MAGIC[3];
+
+    if (hasTrailerMagic) {
+      if (input.byteLength < MJKS_OVERHEAD + 1) {
+        throw MajikFileError.formatError("Malformed MJKS trailer: truncated length field");
+      }
+      const lengthOffset = input.byteLength - MJKS_OVERHEAD;
+      const signatureLength =
+        input[lengthOffset]! * 0x1_000000 +
+        input[lengthOffset + 1]! * 0x1_0000 +
+        input[lengthOffset + 2]! * 0x100 +
+        input[lengthOffset + 3]!;
+      const bodyLength = lengthOffset - signatureLength;
+      if (
+        signatureLength <= 0 ||
+        !Number.isSafeInteger(signatureLength) ||
+        bodyLength < 5
+      ) {
+        throw MajikFileError.formatError("Malformed MJKS trailer: invalid signature length");
+      }
+      body = input.subarray(0, bodyLength);
+      signatureAttached = true;
+    }
+
+    const inspection = inspectMjkbWithProtocol(body);
+    return Object.freeze({
+      ...inspection,
+      signatureAttached,
+    });
   }
 
   // ── DECRYPT (static) ──────────────────────────────────────────────────────
