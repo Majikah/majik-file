@@ -252,13 +252,13 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 
 - [x] Implement version-neutral parse/inspection model for MJKB V1–V4 (PR #16).
 - [x] Implement `MajikFile.inspect()` without requiring private keys (PR #16).
-- [ ] Implement legacy V1 decrypt-and-re-encrypt migration.
-- [ ] Implement legacy V2 decrypt-and-re-encrypt migration.
-- [ ] Implement legacy V3 decrypt-and-re-encrypt migration.
-- [ ] Require successful authentication/decryption before exporting V4.
-- [ ] Preserve original content hashes and migration provenance.
-- [ ] Preserve old signature evidence as evidence about old bytes.
-- [ ] Do not claim an old signature authenticates new V4 ciphertext.
+- [x] Add cumulative V1/V2/V3/V4 predecessor-reader compatibility matrix using runtime-generated containers (PR #17).
+- [x] Ensure V4 structural validation recognises V4 header/CBOR metadata through `MajikFile.isValidMJKB()` (PR #17).
+- [x] Implement automatic V1/V2/V3 detection and authenticated decrypt-and-re-encrypt migration directly into V4 shared containers (PR #17).
+- [x] Require successful predecessor authentication/decryption and decompression before V4 encryption starts (PR #17).
+- [x] Preserve source artifact, source container, plaintext, and target V4 container SHA-256 hashes (PR #17).
+- [x] Preserve exact old MJKS signature bytes and parsed evidence as source-only, unverified provenance; never attach it to the V4 target (PR #17).
+- [ ] Add a transactional streaming-to-storage migration overload for files larger than the current in-memory legacy decrypt boundary.
 - [ ] Add optional re-signing of migrated containers.
 - [ ] Add createDistribution() shared and per-recipient modes.
 - [ ] Keep create() stable for one-file shared mode.
@@ -266,7 +266,19 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Add version-specific package exports.
 - [ ] Add V2 Majik Signature adapter and explicit async verification design.
 - [x] Document read-only inspection and its unauthenticated boundary (PR #16).
-- [ ] Add migration and public API documentation.
+- [x] Document the runtime compatibility matrix and automatic V1/V2/V3-to-V4 migration semantics (PR #17).
+
+### PR #17 — cumulative compatibility matrix and automatic V4 migration
+
+- The generated matrix uses the existing V1 mock legacy builder, `MajikFile.createV2()`, `MajikFile.create()`, and the explicit V4 shared-container writer.
+- V1–V3 are parsed and decrypted through the legacy/version-specific dispatcher; V4 is inspected with the version-neutral parser and decrypted through the explicit transactional V4 container reader.
+- The V4 compatibility row proves the current reader handles every predecessor. Group fixtures also prove the owner and named recipient can decrypt V1, V2, V3, and V4 shared containers.
+- Runtime vectors are not historical release artifacts; the provenance-backed fixture corpus remains open.
+- `MajikFile.migrateToV4()` detects V1/V2/V3, authenticates/decrypts the exact source version, then writes one V4 shared container directly (no intermediate V3).
+- Migration supports a distinct source decrypting identity and new V4 owner/recipient policy.
+- Provenance records SHA-256 of the exact source artifact, source MJKB body, plaintext, and new V4 container. An old MJKS trailer is returned verbatim as unverified source-container-only evidence and is never attached to the target.
+- V4 inputs are already current and are rejected by the migration API rather than re-encrypted. Migration never overwrites the source.
+- A transactional streaming-to-storage migration overload and default V4 writer selection remain future increments.
 
 ### PR #16 — read-only metadata inspection
 
@@ -377,4 +389,5 @@ Copy this into every implementation PR and update it before merge:
 
 | [PR #14](https://github.com/Majikah/majik-file/pull/14) | 2026-12-13 | Complete low-level shared-container writer/reader composing recipient wrappers, deterministic CBOR/header, authenticated stream, and multi-recipient tests | Merged |
 | [PR #15](https://github.com/Majikah/majik-file/pull/15) | 2026-12-13 | Independent MJKB V4 per-recipient containers, typed owner-inclusive distribution, bounded streaming, digest consistency, cancellation, and rollback | Merged |
-| [PR #16](https://github.com/Majikah/majik-file/pull/16) | 2026-12-13 | Read-only version-neutral MJKB V1–V4 inspection and `MajikFile.inspect()` with optional MJKS trailer detection | Ready for review — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
+| [PR #16](https://github.com/Majikah/majik-file/pull/16) | 2026-12-13 | Read-only version-neutral MJKB V1–V4 inspection and `MajikFile.inspect()` with optional MJKS trailer detection | Merged — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
+| [PR #17](https://github.com/Majikah/majik-file/pull/17) | 2026-12-13 | Automatic authenticated V1/V2/V3-to-V4 migration, source-only MJKS provenance, V4 structural validation, and cumulative runtime-generated predecessor compatibility matrix | Ready for review — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |

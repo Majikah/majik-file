@@ -72,11 +72,13 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 
 ## Legacy compatibility and migration
 
-- [ ] V1, V2, and V3 readers remain isolated and covered by frozen artifacts.
-- [ ] Legacy XOR key recovery remains read-only compatibility behavior.
-- [ ] Migration requires successful legacy decrypt/authentication before V4 re-encryption.
-- [ ] Original signature evidence is not misrepresented as a signature over migrated V4 bytes.
-- [ ] Legacy reader behavior is unchanged by V4 handler registration.
+- [ ] V1, V2, and V3 readers remain isolated and covered by provenance-backed frozen artifacts; runtime-generated compatibility vectors are not a substitute.
+- [x] Runtime-generated V1/V2/V3/V4 single- and group-container tests exercise cumulative reader support (PR #17).
+- [x] Legacy XOR key recovery remains confined to V1/V2/V3 read-only compatibility paths.
+- [x] V1/V2/V3 migration requires successful version-specific authenticated decryption/decompression before V4 output creation (PR #17).
+- [x] Original MJKS signature bytes remain source-only, unverified evidence and are not attached to migrated output (PR #17).
+- [ ] V4 export migration must require authenticated V4 final-manifest validation before release integration.
+- [ ] Confirm legacy reader behavior remains unchanged by V4 handler registration in a separate security review.
 
 ## Interoperability and review evidence
 
@@ -111,3 +113,8 @@ This evidence is TypeScript-only and is not an independent cryptographic audit. 
 ### PR #16 — read-only inspection boundary
 
 The version-neutral TypeScript inspection API parses public V1–V3 JSON payload metadata and V4 fixed-header/deterministic-CBOR metadata without a private key. It reports unknown legacy fields as unavailable rather than inferring them. V4 inspection confirms a non-empty encrypted body but does not authenticate record ciphertexts or the final encrypted manifest. A detected MJKS trailer is reported as attached only; signature authenticity is not checked. This is metadata inspection evidence, not a cryptographic validation or security audit.
+
+
+### PR #17 migration and compatibility boundary
+
+The migration API auto-detects V1, V2, or V3 and writes a V4 shared container directly. It separates the source decrypting identity from the destination V4 owner/recipient identity set and creates no target until the matching legacy authentication/decompression succeeds. The returned provenance includes hashes of the exact source artifact, source MJKB body, plaintext, and destination V4 container. Optional MJKS evidence is copied verbatim and marked unverified/source-container-only. This does not complete the independent review or frozen-fixture requirements; V4 files above the legacy in-memory decrypt boundary still need a transactional streaming migration/storage overload.

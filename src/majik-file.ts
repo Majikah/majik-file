@@ -49,6 +49,8 @@ import {
   inspectMjkbWithProtocol,
 } from "./protocol/protocol-dispatcher.js";
 import type { MjkbInspectionResult } from "./protocol/protocol-dispatcher.js";
+import { MJKB_V4_FORMAT_VERSION } from "./core/crypto/transcripts/mjkb-v4.js";
+import { encryptMjkbV4SharedContainer } from "./protocol/v4/container.js";
 import type {
   MajikFileJSON,
   MajikFileCreateOptions,
@@ -218,6 +220,55 @@ export interface MajikFileInspection extends MjkbInspectionResult {
   readonly signatureAttached: boolean;
 }
 
+/**
+ * Options for automatic predecessor migration into the canonical MJKB V4
+ * shared-container format. The source decrypting identity and destination
+ * encryption identity are separate so an authorized recipient can migrate
+ * into a new recipient set.
+ */
+export interface MajikFileV4MigrationOptions {
+  readonly sourceIdentity: MajikFileDecryptIdentity;
+  readonly targetIdentity: MajikFileEncryptionIdentity;
+  readonly recipients?: MajikFileRecipient[];
+  /** Override source metadata; undefined preserves the source value. */
+  readonly originalName?: string | null;
+  /** Override source metadata; undefined preserves the source value. */
+  readonly mimeType?: string | null;
+  /** Defaults to the MIME-based compression policy. */
+  readonly compressionApplied?: boolean;
+  readonly compressionLevel?: number;
+  /** Defaults to the existing 100 MiB Majik File size ceiling. */
+  readonly maxBytes?: bigint | number;
+  readonly maxTransformedBytes?: bigint | number;
+  readonly signal?: AbortSignal;
+}
+
+/** Explicit provenance for the source artifact and the new V4 container. */
+export interface MajikFileMigrationProvenance {
+  readonly sourceVersion: 1 | 2 | 3;
+  readonly targetVersion: 4;
+  /** SHA-256 of the exact original artifact, including an optional MJKS trailer. */
+  readonly sourceArtifactSha256: string;
+  /** SHA-256 of the encrypted MJKB body without an optional MJKS trailer. */
+  readonly sourceContainerSha256: string;
+  readonly sourcePlaintextSha256: string;
+  readonly targetContainerSha256: string;
+  readonly sourceDecryption: "authenticated";
+  readonly sourceSignature: {
+    readonly attached: boolean;
+    /** Exact signature JSON bytes from the old trailer, retained as source evidence. */
+    readonly rawBytes: Uint8Array | null;
+    readonly parsed: MajikSignatureRecordV1 | null;
+    readonly verification: "not-verified";
+    readonly scope: "source-container-only";
+  };
+}
+
+/** Newly encrypted V4 binary and its source-only provenance record. */
+export interface MajikFileV4MigrationResult {
+  readonly binary: Uint8Array;
+  readonly provenance: MajikFileMigrationProvenance;
+}
 export class MajikFile {
   // ── Metadata ─────────────────────────────────────────────────────────────
 
@@ -804,6 +855,131 @@ export class MajikFile {
     });
   }
 
+  /**
+   * Automatically detect and migrate an MJKB V1, V2, or V3 container into
+   * the canonical V4 shared-container format.
+   *
+   * The source is never modified. The exact version-specific reader must
+   * successfully authenticate/decrypt and decompress the source before any
+   * V4 output is emitted. The source decrypting identity is distinct from
+   * the new V4 owner/recipient set.
+   *
+   * V4 inputs are already current and are rejected rather than needlessly
+   * re-encrypted. Use the explicit V4 reader for authenticated V4 reads.
+   *
+   * Any MJKS trailer is retained verbatim in provenance as unverified evidence
+   * scoped only to the old source container. It is never attached to or
+   * represented as a signature over the new V4 bytes.
+   */
+  static async migrateToV4(
+    source: Blob | Uint8Array | ArrayBuffer,
+    options: MajikFileV4MigrationOptions,
+  ): Promise<MajikFileV4MigrationResult> {
+    if (!options || typeof options !== "object") {
+      throw MajikFileError.invalidInput("V4 migration options are required");
+    }
+    if (!options.sourceIdentity) {
+      throw MajikFileError.invalidInput("sourceIdentity is required for migration");
+    }
+    if (!options.targetIdentity) {
+      throw MajikFileError.invalidInput("targetIdentity is required for migration");
+    }
+
+    const sourceArtifact = await normaliseToUint8ArrayAsync(source);
+    const inspection = await MajikFile.inspect(sourceArtifact);
+    if (inspection.version === MJKB_V4_FORMAT_VERSION) {
+      throw MajikFileError.invalidInput(
+        "MJKB V4 is already current; migration accepts predecessor versions V1–V3 only",
+      );
+    }
+    const sourceVersion = inspection.version;
+    const sourceContainer = MajikFile.stripMjksTrailer(sourceArtifact);
+
+    let signatureRawBytes: Uint8Array | null = null;
+    if (inspection.signatureAttached) {
+      const lengthOffset = sourceArtifact.byteLength - MJKS_OVERHEAD;
+      const signatureLength = new DataView(
+        sourceArtifact.buffer,
+        sourceArtifact.byteOffset + lengthOffset,
+        4,
+      ).getUint32(0, false);
+      const signatureStart = lengthOffset - signatureLength;
+      signatureRawBytes = sourceArtifact.slice(signatureStart, lengthOffset);
+    }
+    const parsedSourceSignature = inspection.signatureAttached
+      ? MajikFile.extractMjksSignature(sourceArtifact)
+      : null;
+
+    // V1, V2, and V3 dispatch to their own fixed readers. Their authentication
+    // and decompression must finish before any destination writer is created.
+    const plaintext = await MajikFile.decrypt(
+      sourceContainer,
+      options.sourceIdentity,
+    );
+
+    try {
+      const originalName = options.originalName === undefined
+        ? inspection.file.name
+        : options.originalName;
+      const mimeType = options.mimeType === undefined
+        ? inspection.file.mimeType
+        : options.mimeType;
+      const chunks: Uint8Array[] = [];
+      const destination = new WritableStream<Uint8Array>({
+        write(chunk) { chunks.push(chunk.slice()); },
+      });
+      const maxBytes = options.maxBytes ?? MAX_FILE_SIZE_BYTES;
+      await encryptMjkbV4SharedContainer(
+        plaintext,
+        destination,
+        {
+          owner: options.targetIdentity,
+          recipients: options.recipients ?? [],
+          file: {
+            name: originalName,
+            mimeType,
+            originalSize: BigInt(plaintext.byteLength),
+          },
+        },
+        {
+          compressionApplied: options.compressionApplied ?? shouldCompressMime(mimeType),
+          compressionLevel: options.compressionLevel,
+          maxBytes,
+          maxTransformedBytes: options.maxTransformedBytes,
+          signal: options.signal,
+        },
+      );
+
+      const targetByteLength = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
+      const targetBinary = new Uint8Array(targetByteLength);
+      let targetOffset = 0;
+      for (const chunk of chunks) {
+        targetBinary.set(chunk, targetOffset);
+        targetOffset += chunk.byteLength;
+      }
+
+      const provenance: MajikFileMigrationProvenance = Object.freeze({
+        sourceVersion,
+        targetVersion: 4 as const,
+        sourceArtifactSha256: sha256Hex(sourceArtifact),
+        sourceContainerSha256: sha256Hex(sourceContainer),
+        sourcePlaintextSha256: sha256Hex(plaintext),
+        targetContainerSha256: sha256Hex(targetBinary),
+        sourceDecryption: "authenticated" as const,
+        sourceSignature: Object.freeze({
+          attached: inspection.signatureAttached,
+          rawBytes: signatureRawBytes,
+          parsed: parsedSourceSignature,
+          verification: "not-verified" as const,
+          scope: "source-container-only" as const,
+        }),
+      });
+
+      return Object.freeze({ binary: targetBinary, provenance });
+    } finally {
+      secureFill(plaintext);
+    }
+  }
   // ── DECRYPT (static) ──────────────────────────────────────────────────────
 
   /**
@@ -1399,10 +1575,10 @@ export class MajikFile {
   }
 
   /**
-   * Fully validate a .mjkb binary beyond the quick magic-byte check.
-   * Version-agnostic on payload shape — accepts either v1 (`c`) or v2
-   * (`z`) payloads, as long as the single/group crypto material is present.
-   * Does NOT attempt decryption.
+   * Structurally validate a .mjkb binary beyond the quick magic-byte check.
+   * V1–V3 use their JSON payload validators; V4 uses the fixed-header and
+   * deterministic-CBOR inspection parser. This does NOT authenticate or
+   * decrypt encrypted content.
    */
   static isValidMJKB(data: Uint8Array | ArrayBuffer): boolean {
     try {
@@ -1418,6 +1594,17 @@ export class MajikFile {
       }
 
       const version = bytes[4];
+      if (version === MJKB_V4_FORMAT_VERSION) {
+        try {
+          // V4 uses a fixed header and deterministic CBOR, not the legacy
+          // JSON payload layout validated below. This is structural validation
+          // only; the explicit V4 decryptor authenticates records and manifest.
+          inspectMjkbWithProtocol(MajikFile.stripMjksTrailer(bytes));
+          return true;
+        } catch {
+          return false;
+        }
+      }
       if (!(MJKB_SUPPORTED_VERSIONS as readonly number[]).includes(version)) {
         return false;
       }

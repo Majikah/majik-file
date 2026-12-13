@@ -136,6 +136,46 @@ mandatory; incomplete, reordered, altered, or trailing data is rejected.
 - **V2** remains readable and can still be written explicitly through
   `MajikFile.createV2()`. Its body is one whole-buffer AES-GCM ciphertext.
 
+- **V3** is the stable TypeScript writer today. It uses chunked AES-GCM records
+  and an authenticated final manifest.
+- **V4** has an explicit deterministic-CBOR shared/per-recipient container
+  reader and writer. V4 writing is not yet the default for `MajikFile.create()`.
+
+### Cumulative predecessor compatibility
+
+Every successor generation keeps the readers for all predecessor formats:
+V2 reads V1/V2, V3 reads V1/V2/V3, and V4 reads V1/V2/V3/V4. The repository's
+runtime compatibility matrix generates V1/V2/V3/V4 mock containers from the
+existing version-specific builders and writers, then checks inspection,
+structural validation, and authenticated decryption. These are generated
+protocol vectors, not frozen historical files from released applications.
+
+Use `MajikFile.inspect()` to inspect metadata across V1–V4 without a private
+key. `MajikFile.decrypt()` currently decrypts V1–V3. V4 authenticated content
+decryption remains explicit through the `MJKBV4` container APIs and writes
+to a transactional staging sink.
+
+### Automatic migration to V4
+
+`MajikFile.migrateToV4(source, options)` detects a V1, V2, or V3 source
+and migrates it directly into the canonical V4 shared-container format. It
+authenticates/decrypts with the source version's reader before writing any V4
+output. The source decrypting identity and new V4 owner/recipient set are
+separate, so an authorized old recipient can migrate the file into a new
+recipient policy.
+
+The returned binary is V4 CBOR and the provenance includes SHA-256 hashes of
+the exact source artifact, source MJKB body, recovered plaintext, and new V4
+container. V4's compression defaults to the existing MIME-based policy and
+can be overridden.
+
+When a predecessor has an MJKS trailer, the migration result retains the
+exact signature JSON bytes and parsed record when possible. That evidence is
+explicitly marked `not-verified` and `source-container-only`; it is never
+attached to or represented as a signature over the new V4 ciphertext. V4
+inputs are already current and are rejected by the migration operation rather
+than needlessly re-encrypted. Migration never overwrites the input artifact.
+
 ---
 
 ## Streaming API
