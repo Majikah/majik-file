@@ -25,7 +25,7 @@ import type {
 
 function assertFingerprint(value: unknown, label: string): asserts value is string {
   if (typeof value !== "string" || value.trim().length === 0) {
-    throw MajikFileError.invalidInput(`${label} must be a non-empty string`);
+    throw MajikFileError.invalidInput(`${label} is required`);
   }
 }
 
@@ -183,15 +183,24 @@ export function normalizeMajikFileDecryptionIdentity(
 /** Normalize either a MajikKey or a public recipient object. */
 export function normalizeMajikFileRecipient(
   input: MajikFileRecipientInput,
+  fieldName = "recipient",
 ): MajikFileRecipient {
   const candidate = input instanceof MajikKey
     ? majikKeyToRecipient(input)
     : input;
-  const identity = normalizeMajikFileEncryptionIdentity(candidate);
+  if (!candidate || typeof candidate !== "object") {
+    throw MajikFileError.invalidInput(`${fieldName} is required`);
+  }
+  assertFingerprint(candidate.fingerprint, `${fieldName}.fingerprint`);
+  assertPublicIdentity(candidate.publicKey, `${fieldName}.publicKey`);
+  MajikFileValidator.assertMlKemPublicKey(
+    candidate.mlKemPublicKey,
+    `${fieldName}.mlKemPublicKey`,
+  );
   return {
-    fingerprint: identity.fingerprint,
-    publicKey: identity.publicKey,
-    mlKemPublicKey: identity.mlKemPublicKey,
+    fingerprint: candidate.fingerprint,
+    publicKey: candidate.publicKey,
+    mlKemPublicKey: candidate.mlKemPublicKey,
   };
 }
 
