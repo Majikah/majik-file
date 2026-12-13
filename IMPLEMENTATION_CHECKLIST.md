@@ -282,8 +282,21 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Keep external independent cryptographic review and provenance-backed historical V1/V2 fixtures as release gates.
 
 **Validation evidence:**
-- Implementation commit `a641e7e5`: Node 22 and Node 24 Rust tests, TypeScript type-check, lint, migration/integration tests, and build passed.
-- The final docs-inclusive head `17369165` was also revalidated: Node 22/24 CI, CodeQL JavaScript/TypeScript and Actions, Socket Security Pull Request Alerts and Project Report, and the nightly `cargo-fuzz` legacy GCM target's configured 60-second run all passed with no crash artifact.
+- Exact final PR head `afd8d7ccc4e57c649a3a8ce1f69994fb2da5d973`: Node 22 and Node 24 Rust tests, TypeScript type-check, lint, migration/integration tests, and build passed.
+- The same final head passed CodeQL JavaScript/TypeScript and Actions, Socket Security Pull Request Alerts and Project Report, and the scheduled `cargo-fuzz` legacy GCM target's configured 60-second run with no crash artifact.
+- PR #20 was merged as `5bf9f946f678d9f589f044b1337c1a5fc38e4de1`. This automated evidence does not satisfy the independent review gate.
+
+### PR #21 — bounded V1/V2 legacy payload parsing
+
+- [x] Apply the existing 1 MiB legacy JSON ceiling consistently in the shared decoder before JSON parsing, including whole-buffer read/decrypt entry points.
+- [x] Decode payload JSON with fatal UTF-8 handling.
+- [x] Require exactly one V1/V2 recipient representation and validate single/group key entries before cryptographic key recovery.
+- [x] Require canonical base64 ML-KEM ciphertexts of exactly 1,088 bytes and encrypted AES-key masks of exactly 32 bytes.
+- [x] Bound group recipient cardinality to the format maximum (owner plus 32 recipients), reject duplicate fingerprints, and bound legacy text/algorithm fields.
+- [x] Revalidate key material inside the public resolver so callers cannot bypass the parser's checks by constructing a typed payload manually.
+- [x] Add adversarial parser/resolver tests for over-limit JSON, invalid UTF-8, ambiguous recipient shape, malformed key material, duplicate/excess recipients, and malformed V1/V2 metadata.
+- [ ] Obtain independent cryptographic review using [the Legacy V1/V2 AES-GCM Streaming Migration Review Guide](./docs/LEGACY_STREAMING_GCM_REVIEW_GUIDE.md).
+- [ ] Obtain provenance-backed historical V1/V2 binary fixtures; runtime-generated compatibility containers are not substitutes.
 
 ### PR #19 — two-pass V1/V2 streaming migration
 
@@ -431,4 +444,5 @@ Copy this into every implementation PR and update it before merge:
 | [PR #17](https://github.com/Majikah/majik-file/pull/17) | 2026-12-13 | Automatic authenticated V1/V2/V3-to-V4 migration, source-only MJKS provenance, V4 structural validation, and cumulative runtime-generated predecessor compatibility matrix | Merged |
 | [PR #18](https://github.com/Majikah/majik-file/pull/18) | 2026-12-13 | Adaptive transactional Blob migration with V3 streaming, narrowly classified memory-pressure fallback, source provenance, and verify-before-commit semantics | Merged |
 | [PR #19](https://github.com/Majikah/majik-file/pull/19) | 2026-12-13 | Rust/WASM streaming AES-256-GCM legacy decryptor, key-copy zeroization, and two-pass transactional V1/V2-to-V4 streaming migration | Merged — Node 22/24 Rust tests, typecheck, lint, integration tests and build; CodeQL JavaScript/TypeScript + Actions; Socket checks passed on `8646d430` |
-| [PR #20](https://github.com/Majikah/majik-file/pull/20) | 2026-12-13 | RustCrypto GHASH replacement, GCM KAT/differential tests, streaming fuzz harness, and explicit legacy metadata-integrity provenance | Ready for review — Node 22/24, CodeQL, Socket, and 60-second cargo-fuzz job passed on `a641e7e5` |
+| [PR #20](https://github.com/Majikah/majik-file/pull/20) | 2026-12-13 | RustCrypto GHASH replacement, GCM KAT/differential tests, streaming fuzz harness, and explicit legacy metadata-integrity provenance | Merged — Node 22/24, CodeQL, Socket, and 60-second cargo-fuzz passed on final head `afd8d7c`; merge commit `5bf9f94` |
+| [PR #21](https://github.com/Majikah/majik-file/pull/21) | 2026-12-13 | Bound and strictly validate V1/V2 JSON payloads, canonical recipient key material, and direct resolver inputs; add adversarial parser tests and external-review guide | Implementation prepared — CI pending |

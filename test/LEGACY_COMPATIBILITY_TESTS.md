@@ -50,3 +50,12 @@ The Rust streaming AES/GCM implementation has a fixed AES-256-GCM known-answer t
 ## Frozen historical corpus remains a separate requirement
 
 The `test/fixtures/mjkb/` directory remains reserved for immutable, provenance-backed binaries. A future artifact must include the generating SDK version/source commit, exact binary SHA-256 and byte length, public metadata, recipient test identities, and a separate test-only decrypt identity. A runtime-generated vector must never be relabelled as a historical fixture.
+
+
+## PR #21 — adversarial legacy payload parsing
+
+The common V1/V2 decoder now applies the same 1 MiB JSON payload ceiling used by Blob migration before parsing, rejects invalid UTF-8, and validates exact single-recipient versus group-recipient structure. ML-KEM ciphertext fields must be canonical base64 for exactly 1,088 bytes; group encrypted-AES-key masks must be canonical base64 for exactly 32 bytes. Group entry count is limited to the owner plus 32 recipients, duplicate fingerprints are rejected, and legacy metadata/fingerprint/algorithm text is bounded.
+
+The key resolver repeats the recipient key-material checks so direct callers cannot bypass the parser by constructing a typed payload manually. Adversarial tests cover oversized declared lengths, malformed UTF-8, ambiguous recipient shape, malformed base64/lengths, oversized and duplicate group entries, invalid metadata types, unpaired surrogates, and defensive resolver behavior.
+
+These checks validate structure and resource bounds only. They do not authenticate V1/V2 JSON metadata or resolve the legacy compression ambiguity described above.
