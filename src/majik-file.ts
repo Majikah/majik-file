@@ -837,7 +837,9 @@ export class MajikFile {
     if (!identity) throw MajikFileError.invalidInput("identity is required");
 
     const encryptionIdentity = normalizeMajikFileEncryptionIdentity(identity);
-    const normalizedRecipients = recipients.map(normalizeMajikFileRecipient);
+    const normalizedRecipients = recipients.map((recipient, index) =>
+      normalizeMajikFileRecipient(recipient, `recipients[${index}]`),
+    );
 
     const mimeType =
       rawMimeType ??
@@ -1017,7 +1019,9 @@ export class MajikFile {
 
     const sourceIdentity = normalizeMajikFileDecryptionIdentity(options.sourceIdentity);
     const targetIdentity = normalizeMajikFileEncryptionIdentity(options.targetIdentity);
-    const recipients = (options.recipients ?? []).map(normalizeMajikFileRecipient);
+    const recipients = (options.recipients ?? []).map((recipient, index) =>
+      normalizeMajikFileRecipient(recipient, `recipients[${index}]`),
+    );
 
     const sourceArtifact = await normaliseToUint8ArrayAsync(source);
     const inspection = await MajikFile.inspect(sourceArtifact);
@@ -1172,7 +1176,9 @@ export class MajikFile {
       ...options,
       sourceIdentity: normalizeMajikFileDecryptionIdentity(options.sourceIdentity),
       targetIdentity: normalizeMajikFileEncryptionIdentity(options.targetIdentity),
-      recipients: (options.recipients ?? []).map(normalizeMajikFileRecipient),
+      recipients: (options.recipients ?? []).map((recipient, index) =>
+        normalizeMajikFileRecipient(recipient, `recipients[${index}]`),
+      ),
     };
 
     const prepared = await prepareMjkbBlob(
