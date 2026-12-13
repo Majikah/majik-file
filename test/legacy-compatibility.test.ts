@@ -163,7 +163,7 @@ describe("MJKB legacy compatibility baseline", () => {
       const parsed = parseMjkbWithProtocol(binary);
       expect(parsed.version).toBe(MJKB_VERSION_LEGACY);
       expect(parsed.decoded.version).toBe(MJKB_VERSION_LEGACY);
-      await expect(decryptMjkbWithProtocol(binary, alice.identity)).resolves.toEqual(PLAINTEXT);
+      await expect(decryptMjkbWithProtocol(binary, alice.identity)).resolves.toMatchObject({ bytes: PLAINTEXT });
     }, 120_000);
 
     it("parses and decrypts V2 through the V2 handler", async () => {
@@ -179,7 +179,7 @@ describe("MJKB legacy compatibility baseline", () => {
       const parsed = parseMjkbWithProtocol(binary);
       expect(parsed.version).toBe(MJKB_VERSION_V2);
       expect(parsed.decoded.version).toBe(MJKB_VERSION_V2);
-      await expect(decryptMjkbWithProtocol(binary, bob.identity)).resolves.toEqual(PLAINTEXT);
+      await expect(decryptMjkbWithProtocol(binary, bob.identity)).resolves.toMatchObject({ bytes: PLAINTEXT });
     }, 120_000);
 
     it("parses and decrypts V3 through the streaming V3 handler", async () => {
@@ -194,7 +194,7 @@ describe("MJKB legacy compatibility baseline", () => {
       const parsed = parseMjkbWithProtocol(binary);
       expect(parsed.version).toBe(3);
       expect(parsed.decoded.version).toBe(3);
-      await expect(decryptMjkbWithProtocol(binary, alice.identity)).resolves.toEqual(PLAINTEXT);
+      await expect(decryptMjkbWithProtocol(binary, alice.identity)).resolves.toMatchObject({ bytes: PLAINTEXT });
     }, 120_000);
 
     it("rejects unknown declared versions without trying a legacy reader", () => {
