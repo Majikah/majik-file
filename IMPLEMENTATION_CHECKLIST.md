@@ -128,6 +128,17 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Add executable TypeScript known-answer vectors for all wire and cryptographic transcripts.
 - [ ] Add matching Rust vectors and prove byte-for-byte CBOR/transcript parity.
 
+### Cryptographic transcript primitives (PR #9)
+
+- [x] Implement domain-separated KEM public-key fingerprint derivation.
+- [x] Implement exact recipient HKDF salt and info transcript and a 32-byte HKDF-SHA-256 derivation helper.
+- [x] Implement exact authenticated CEK-wrapper AAD.
+- [x] Implement exact metadata digest validation and derivation.
+- [x] Implement exact data-chunk and final-manifest AAD.
+- [x] Implement nonce derivation with the protocol's maximum record counter.
+- [x] Add fixed known-answer vectors for every transcript and nonce boundary.
+- [ ] Generate the same transcript vectors in Rust and prove byte-for-byte parity.
+
 ### TypeScript CBOR and shared-mode implementation
 
 - [x] Implement the restricted deterministic-CBOR encoder/decoder for unsigned integers, byte/text strings, arrays, integer-keyed maps, booleans, and null.
