@@ -17,7 +17,6 @@
 import {
   AES_KEY_LEN,
   IV_LENGTH,
-  MAX_GROUP_RECIPIENTS,
   ML_KEM_CT_LEN,
   MJKB_VERSION,
   MJKB_VERSION_V2,
@@ -41,6 +40,8 @@ import type {
 export const MJKB_MAGIC = [0x4d, 0x4a, 0x4b, 0x42]; // "MJKB"
 
 const MAX_LEGACY_JSON_PAYLOAD_BYTES = 1024 * 1024;
+/** Historical V1/V2 readers accept 100 additional recipients plus the owner. */
+export const MAX_LEGACY_GROUP_ENTRIES = 101;
 const MAX_LEGACY_FINGERPRINT_BYTES = 256;
 const MAX_LEGACY_FILENAME_BYTES = 16 * 1024;
 const MAX_LEGACY_MIME_BYTES = 4 * 1024;
@@ -119,10 +120,10 @@ function validateLegacyRecipientList(value: unknown): asserts value is MajikFile
   if (
     !Array.isArray(value) ||
     value.length < 1 ||
-    value.length > MAX_GROUP_RECIPIENTS + 1
+    value.length > MAX_LEGACY_GROUP_ENTRIES
   ) {
     throw MajikFileError.formatError(
-      "Malformed MJKB payload: group recipient count must be between 1 and " + (MAX_GROUP_RECIPIENTS + 1),
+      "Malformed MJKB payload: group recipient count must be between 1 and " + MAX_LEGACY_GROUP_ENTRIES,
     );
   }
 

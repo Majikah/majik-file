@@ -59,3 +59,6 @@ The common V1/V2 decoder now applies the same 1 MiB JSON payload ceiling used by
 The key resolver repeats the recipient key-material checks so direct callers cannot bypass the parser by constructing a typed payload manually. Adversarial tests cover oversized declared lengths, malformed UTF-8, ambiguous recipient shape, malformed base64/lengths, oversized and duplicate group entries, invalid metadata types, unpaired surrogates, and defensive resolver behavior.
 
 These checks validate structure and resource bounds only. They do not authenticate V1/V2 JSON metadata or resolve the legacy compression ambiguity described above.
+
+
+The legacy reader bound is intentionally separate from the current write policy. The historical V1 specification permits up to 100 additional recipients; V1/V2 parsing and inspection therefore accept up to 101 group-key entries including the owner. The current creation policy may remain lower without making older, spec-conforming files unreadable. PR #21 tests both acceptance at the historical ceiling and rejection above it.

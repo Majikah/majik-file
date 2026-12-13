@@ -292,9 +292,9 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Decode payload JSON with fatal UTF-8 handling.
 - [x] Require exactly one V1/V2 recipient representation and validate single/group key entries before cryptographic key recovery.
 - [x] Require canonical base64 ML-KEM ciphertexts of exactly 1,088 bytes and encrypted AES-key masks of exactly 32 bytes.
-- [x] Bound group recipient cardinality to the format maximum (owner plus 32 recipients), reject duplicate fingerprints, and bound legacy text/algorithm fields.
+- [x] Preserve the historical V1/V2 read ceiling of 100 additional recipients (101 entries including owner), separately from the current new-file creation limit; reject counts above the historical ceiling, duplicate fingerprints, and unbounded legacy text/algorithm fields.
 - [x] Revalidate key material inside the public resolver so callers cannot bypass the parser's checks by constructing a typed payload manually.
-- [x] Add adversarial parser/resolver tests for over-limit JSON, invalid UTF-8, ambiguous recipient shape, malformed key material, duplicate/excess recipients, and malformed V1/V2 metadata.
+- [x] Add adversarial parser/resolver tests for over-limit JSON, invalid UTF-8, ambiguous recipient shape, malformed key material, historical maximum recipient count, duplicate/excess recipients, and malformed V1/V2 metadata.
 - [ ] Obtain independent cryptographic review using [the Legacy V1/V2 AES-GCM Streaming Migration Review Guide](./docs/LEGACY_STREAMING_GCM_REVIEW_GUIDE.md).
 - [ ] Obtain provenance-backed historical V1/V2 binary fixtures; runtime-generated compatibility containers are not substitutes.
 

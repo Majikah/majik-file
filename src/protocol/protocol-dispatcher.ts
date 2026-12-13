@@ -1,4 +1,4 @@
-import { MJKB_MAGIC } from "../core/mjkb-codec.js";
+import { MAX_LEGACY_GROUP_ENTRIES, MJKB_MAGIC } from "../core/mjkb-codec.js";
 import {
   MJKB_VERSION,
   MJKB_VERSION_LEGACY,
@@ -122,8 +122,8 @@ function inspectLegacyPayload(
   let recipients: MjkbInspectionRecipient[];
 
   if (group) {
-    if (legacyKeys.length < 1 || legacyKeys.length > 33) {
-      throw MajikFileError.formatError("Malformed MJKB payload: recipient count must be between 1 and 33");
+    if (legacyKeys.length < 1 || legacyKeys.length > MAX_LEGACY_GROUP_ENTRIES) {
+      throw MajikFileError.formatError("Malformed MJKB payload: recipient count must be between 1 and " + MAX_LEGACY_GROUP_ENTRIES);
     }
     recipients = legacyKeys.map((item) => {
       if (!item || typeof item !== "object") {

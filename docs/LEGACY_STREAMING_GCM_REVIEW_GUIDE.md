@@ -77,6 +77,7 @@ For V3, the payload hash participates in the authenticated record/manifest trans
 
 ### Legacy metadata and key parsing
 
+- Preserve the historical V1 group format's maximum of 100 additional recipients (101 entries including owner) when reading V1/V2. Do not accidentally apply the current new-file creation limit to legacy readers.
 - Confirm all V1/V2 JSON fields are treated as untrusted input, not authenticated claims.
 - Verify the 1 MiB JSON limit is applied before JSON parsing in every entry point.
 - Verify ML-KEM ciphertexts and wrapped AES-key masks are canonical base64 and exact protocol lengths before decapsulation/XOR.

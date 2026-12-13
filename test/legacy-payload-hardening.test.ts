@@ -2,15 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   AES_KEY_LEN,
   IV_LENGTH,
-  MAX_GROUP_RECIPIENTS,
   ML_KEM_CT_LEN,
 } from "../src/core/crypto/constants.js";
 import {
   decodeMjkb,
+  MAX_LEGACY_GROUP_ENTRIES,
   resolveAesKeyFromPayload,
 } from "../src/core/mjkb-codec.js";
 import type { AnyMjkbPayload } from "../src/core/types.js";
 import { arrayToBase64 } from "../src/core/utils.js";
+import { inspectMjkbWithProtocol } from "../src/protocol/protocol-dispatcher.js";
 
 const ML_KEM_CIPHERTEXT = arrayToBase64(new Uint8Array(ML_KEM_CT_LEN));
 const ENCRYPTED_AES_KEY = arrayToBase64(new Uint8Array(AES_KEY_LEN));
@@ -121,8 +122,19 @@ describe("bounded and strict MJKB V1/V2 payload parsing", () => {
       .toThrow(/single-recipient ML-KEM ciphertext/);
   });
 
-  it.each([1, 2] as const)("rejects V%i group arrays outside the recipient bound", (version) => {
-    const tooMany = Array.from({ length: MAX_GROUP_RECIPIENTS + 2 }, (_, index) => ({
+  it.each([1, 2] as const)("accepts the historical maximum of 100 additional V%i recipients", (version) => {
+    const keys = Array.from({ length: MAX_LEGACY_GROUP_ENTRIES }, (_, index) => ({
+      fingerprint: "recipient-" + index,
+      mlKemCipherText: ML_KEM_CIPHERTEXT,
+      encryptedAesKey: ENCRYPTED_AES_KEY,
+    }));
+    const binary = encodeContainer(version, { ...groupPayload(version), keys });
+    expect(decodeMjkb(binary).version).toBe(version);
+    expect(inspectMjkbWithProtocol(binary).recipients).toHaveLength(MAX_LEGACY_GROUP_ENTRIES);
+  });
+
+  it.each([1, 2] as const)("rejects V%i group arrays beyond the historical recipient bound", (version) => {
+    const tooMany = Array.from({ length: MAX_LEGACY_GROUP_ENTRIES + 1 }, (_, index) => ({
       fingerprint: "recipient-" + index,
       mlKemCipherText: ML_KEM_CIPHERTEXT,
       encryptedAesKey: ENCRYPTED_AES_KEY,
