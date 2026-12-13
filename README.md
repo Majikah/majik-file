@@ -38,7 +38,7 @@ const file = await MajikFile.create({
   userId,
   identity: owner,
   originalName: sourceFile.name,
-  mimeType: sourceFile.type || null,
+  mimeType: sourceFile.type || undefined,
 });
 
 // Store the encrypted binary and metadata record independently.

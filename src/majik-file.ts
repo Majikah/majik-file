@@ -873,6 +873,16 @@ export class MajikFile {
 
   // ── CREATE AND SIGN ───────────────────────────────────────────────────────
 
+  /**
+   * Create a new V4 file and sign its encrypted binary with the supplied key.
+   * The signature is attached to the returned instance; it is not a signature
+   * over decrypted plaintext.
+   *
+   * @param options V4 file creation options.
+   * @param key Unlocked Majik Key signing identity.
+   * @param signOptions Optional content type and timestamp metadata.
+   * @returns The V4-backed MajikFile with its signature attached.
+   */
   static async createAndSign(
     options: MajikFileCreateOptions,
     key: MajikKey,
@@ -1529,7 +1539,10 @@ export class MajikFile {
   }
 
   /**
-   * Check whether a given key can decrypt this file by verifying recipient capability.
+   * Check whether the supplied public identity/fingerprint appears in the
+   * record's participant list. This is a metadata membership check only; it
+   * does not run ML-KEM decapsulation or authenticate the encrypted binary.
+   * Use the static canDecryptMJKB() with strict: true for an actual decrypt trial.
    */
   canDecrypt(key: MajikKey | Partial<MajikFileIdentity>): boolean {
     // _participants stores public keys (MajikKeyAddress strings).

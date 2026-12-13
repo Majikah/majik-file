@@ -88,7 +88,7 @@ Explicit compatibility writer for MJKB V3 chunk-stream containers. Uses the stan
 
 ### MajikFile.createAndSign(options, key, signOptions?)
 
-Creates a V4 file with create(), signs the resulting encrypted binary, and attaches the signature to the returned instance. Signature options may include contentType and timestamp.
+Creates a V4 file with create(), signs the resulting encrypted binary, and attaches the signature to the returned instance. Signature options may include contentType and timestamp. It requires a loaded signing key and returns the signed MajikFile instance.
 
 ## Inspect and decrypt
 
@@ -140,6 +140,8 @@ Returns a boolean and suppresses parse, key, and decryption errors.
 - Optional custom legacy codecs can be supplied through compressors.
 
 Do not use a non-strict result as proof that a file is cryptographically decryptable.
+
+The instance method file.canDecrypt(key) is also a lightweight participant-membership check. It does not perform ML-KEM decapsulation or authenticate the container.
 
 ## Migrate legacy containers to V4
 
@@ -265,7 +267,7 @@ The root export includes MajikCompressor, CompressionPreset, CompressionLevel, Z
 Additional public helpers include:
 
 - Instance getters: id, schemaVersion, kind, userId, originalName, mimeType, sizeOriginal, sizeStored, fileHash, participants, isGroup, isSingle, hasBinary, isSigned, signature, safeFilename, and isInlineViewable.
-- Instance validation and access checks: validate(), userIsOwner(userId), hasParticipantAccess(publicKey), exceedsSize(limitMB), getStats(), and isDuplicateOf(other).
+- Instance validation and membership checks: validate(), userIsOwner(userId), hasParticipantAccess(publicKey), canDecrypt(key), exceedsSize(limitMB), getStats(), and isDuplicateOf(other). The participant helpers compare public identity/fingerprint metadata; they do not perform a cryptographic decrypt.
 - Static helpers: isValidMJKB(data), isMjkbCandidate(data), getRawFileSize(data), formatBytes(bytes), inferMimeType(filename), wouldBeDuplicate(rawBytes, existingHash), hasPublicKeyAccess(publicKey, ownerFingerprint), hasMjksTrailer(data), extractMjksSignature(data), and stripMjksTrailer(data).
 - Batch helpers: MajikFile.batchDecrypt(files, identity, options?) and MajikFile.batchLock(files).
 
