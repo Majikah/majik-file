@@ -189,6 +189,9 @@ describe("MJKB V4 record framing", () => {
     expect(() =>
       encodeMjkbV4RecordHeader("manifest", 0x1_0000_0000n, 17),
     ).toThrow(/counter/);
+    expect(() =>
+      encodeMjkbV4RecordHeader("data", 0xffff_ffffn, 17),
+    ).toThrow(/reserved final-manifest counter/);
   });
 
   it("rejects unknown record types, truncated records, and trailing bytes", () => {

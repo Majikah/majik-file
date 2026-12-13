@@ -180,19 +180,20 @@ export function parseMjkbV4Metadata(
 ): MjkbV4ParsedMetadata {
   assertByteArray(headerBytes, "header");
   assertByteArray(payloadBytes, "payload");
-  const copiedHeader = headerBytes.slice();
-  const copiedPayload = payloadBytes.slice();
-  const header = parseMjkbV4Header(copiedHeader);
-
-  if (copiedPayload.byteLength !== header.payloadLength) {
+  const header = parseMjkbV4Header(headerBytes);
+  if (payloadBytes.byteLength !== header.payloadLength) {
     fail(
       "declared CBOR payload length " +
         header.payloadLength +
         " does not match supplied payload length " +
-        copiedPayload.byteLength,
+        payloadBytes.byteLength,
     );
   }
 
+  // Do not copy or decode unbounded payload input before validating the
+  // 21-byte header's declared length and the protocol's 4 MiB maximum.
+  const copiedHeader = headerBytes.slice();
+  const copiedPayload = payloadBytes.slice();
   const payload = decodeMjkbV4Payload(copiedPayload);
   const metadataDigest = computeMjkbV4MetadataDigest(
     copiedHeader,

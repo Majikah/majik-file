@@ -92,6 +92,9 @@ function validateRecordHeader(
   }
 
   const normalizedCounter = normalizeCounter(counter);
+  if (type === "data" && normalizedCounter >= MJKB_V4_MAX_RECORD_COUNTER) {
+    fail("data record counter must be below the reserved final-manifest counter");
+  }
   validateCiphertextLength(type, ciphertextLength);
 
   return Object.freeze({
