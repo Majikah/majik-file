@@ -67,9 +67,10 @@ impl Aes256GcmStreamDecryptor {
     }
 
     /// Consume ciphertext bytes and write the corresponding provisional
-    /// plaintext into a caller-owned buffer. At most input.len() bytes are
-    /// written. The final tag and an incomplete AES block are held back until
-    /// more bytes arrive or the tag is finalized.
+    /// plaintext into a caller-owned buffer. Up to input.len() + 15 bytes can
+    /// be written because a partial ciphertext block retained from the prior
+    /// update may become complete with this input. The final tag and remaining
+    /// partial block stay buffered until more bytes arrive or finalization.
     pub fn update_into(
         &mut self,
         input: &[u8],
@@ -81,8 +82,12 @@ impl Aes256GcmStreamDecryptor {
         if input.len() > MAX_INPUT_CHUNK_BYTES {
             return Err("AES-GCM input chunk exceeds the 1 MiB bound".to_string());
         }
-        if output.len() < input.len() {
-            return Err("AES-GCM output buffer is smaller than the input chunk".to_string());
+        let required_output_len = input
+            .len()
+            .checked_add(BLOCK_BYTES)
+            .ok_or_else(|| "AES-GCM output buffer length overflow".to_string())?;
+        if output.len() < required_output_len {
+            return Err("AES-GCM output buffer must hold input.length + 16 bytes".to_string());
         }
 
         let received = self
@@ -294,7 +299,7 @@ impl Decryptor {
             .map_err(|message| wasm_bindgen::JsValue::from_str(&message))
     }
 
-    /// Process ciphertext. The output buffer must be at least input.length.
+    /// Process ciphertext. The output buffer must be at least input.length + 16 bytes.
     pub fn update_into(
         &mut self,
         input: &[u8],
@@ -345,7 +350,7 @@ mod tests {
             let requested = chunk_sizes[chunk_index % chunk_sizes.len()];
             let end = (offset + requested).min(ciphertext_and_tag.len());
             let input = &ciphertext_and_tag[offset..end];
-            let mut buffer = vec![0u8; input.len()];
+            let mut buffer = vec![0u8; input.len() + BLOCK_BYTES];
             let written = decryptor.update_into(input, &mut buffer)?;
             output.extend_from_slice(&buffer[..written]);
             buffer.fill(0);

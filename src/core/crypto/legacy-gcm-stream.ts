@@ -73,7 +73,7 @@ export async function* decryptLegacyAesGcmBlob(
           offset,
           Math.min(offset + MAX_INPUT_CHUNK_BYTES, next.value.byteLength),
         );
-        const output = new Uint8Array(input.byteLength);
+        const output = new Uint8Array(input.byteLength + 16);
         try {
           const written = decryptor.update_into(input, output);
           if (
