@@ -225,7 +225,11 @@ PR #13 adds the TypeScript shared-mode recipient key layer in `src/protocol/v4/r
 
 The corresponding unwrapping path selects by the existing account fingerprint, verifies the exact account public identity string, recomputes and compares the local KEM public-key fingerprint before decapsulation, then authenticates the CEK wrapper. Identity, decapsulation, and wrapper failures collapse to one decryption error. KEM shared secrets and derived wrapping keys are best-effort wiped in `finally`; returned CEK ownership is explicit through a `destroy()` method.
 
-This remains a low-level key-management layer: it does not yet build the complete V4 CBOR payload/header, call the stream engine, or connect to `MajikFile.create()` or the V4 dispatcher. Per-recipient distribution remains a later milestone. V4 writing remains disabled until TypeScript end-to-end container integration, matching Rust vectors/implementation, historical fixtures, and independent cryptographic review are complete.
+PR #14 adds the explicit low-level shared-container APIs `MJKBV4.encryptMjkbV4SharedContainer()` and `MJKBV4.decryptMjkbV4SharedContainer()` in `src/protocol/v4/container.ts`. The writer generates the separate 12-byte stream nonce base, creates deterministic-CBOR schema-1 metadata containing the shared recipient wrappers, and passes the same prepared CEK into the existing authenticated streaming writer. Compression remains an explicit option and uses the bounded single-frame Zstandard profile.
+
+The reader buffers only the protocol-bounded 21-byte header and CBOR payload before recipient selection, verifies shared mode, unwraps the CEK for the supplied local identity, and replays the exact buffered bytes plus remaining source into the existing authenticated stream reader. The recovered CEK is best-effort wiped after use. Recipient lookup/unwrap failures abort the transactional staging sink; after the stream reader takes ownership, it handles abort on stream, manifest, digest, decompression, size, and EOF failures.
+
+The APIs support byte arrays, ArrayBuffers, ReadableStreams, and AsyncIterables for sources, plus a WritableStream destination and transactional staging sink. They remain explicit MJKB V4 namespace APIs and are not wired to `MajikFile.create()`, the V1–V4 protocol dispatcher, or the default writer. Shared-mode implementation tests are included, but public V4 writing remains disabled until CI validation, TypeScript/Rust byte-for-byte interoperability, historical V1–V3 fixtures, per-recipient isolation, and independent cryptographic review are complete.
 
 ## 6. Legacy reading and migration
 
@@ -433,3 +437,5 @@ New decisions must be added here rather than silently changing earlier commitmen
 | 2026-12-13 | V4 Zstandard is a single streaming frame with a bounded advertised window and exact output-size verification | Prevents dictionary, skippable, concatenated, trailing, truncated, and oversized-window frames while preserving the manifest digest over original plaintext |
 
 | 2026-12-13 | PR #13 implements shared-mode recipient key orchestration with one random CEK and independently authenticated recipient wrappers | Full V4 container integration, public writer enablement, Rust parity, and independent review remain release gates |
+
+| 2026-12-13 | PR #14 composes shared recipient wrappers, deterministic-CBOR metadata, the V4 header, and authenticated streaming into explicit low-level container APIs | The public MajikFile facade remains on V3 until Rust parity and independent review gates are complete |

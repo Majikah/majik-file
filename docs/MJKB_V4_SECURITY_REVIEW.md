@@ -1,6 +1,6 @@
 # MJKB V4 Cryptographic Security Review Checklist
 
-**Status:** Implementation review checklist; shared recipient key handling has a TypeScript implementation, while full-container, Rust parity, and independent review gates remain open  
+**Status:** Implementation review checklist; TypeScript shared-container composition is implemented, while Rust parity and independent review remain open  
 **Last updated:** 2026-12-13  
 **Related:** [MASTERPLAN.md](../MASTERPLAN.md), [MJKB V4 proposal](./MJKB_V4_PROPOSAL.md)
 
@@ -51,7 +51,11 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 
 ## Shared and per-recipient isolation
 
-- [ ] Shared mode has one CEK/content stream and an independent authenticated wrapper per recipient.
+- [x] Shared mode has one CEK/content stream and an independent authenticated wrapper per recipient.
+- [x] The shared-container reader selects and unwraps the local CEK before starting stream decryption.
+- [x] All authorized shared recipients recover the same CEK from the same container in TypeScript tests.
+- [x] Recipient selection or wrapper failure aborts staging without publishing plaintext.
+- [x] Stream/manifest authentication failure aborts staging without publishing plaintext.
 - [ ] Per-recipient mode uses a new CEK, nonce base, KEM encapsulation, wrapped CEK, and ciphertext stream for each output.
 - [ ] A per-recipient container contains only its intended recipient entry.
 - [ ] The owner is an explicit participant and receives their own per-recipient output.
@@ -87,3 +91,9 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 The shared-mode TypeScript key layer now performs recipient fingerprinting, account/KEM identity binding, HKDF derivation, and authenticated CEK wrapping with positive and tamper/identity-mismatch tests. The owner is included explicitly. The returned CEK is caller-owned and exposes an explicit destroy() operation; shared secrets and derived wrapping keys are wiped in finally blocks on a best-effort JavaScript-runtime basis.
 
 These implementation checkmarks are not an independent cryptographic audit or proof of cross-language interoperability. Full CBOR/header/stream composition, end-to-end ciphertext access by multiple recipients, matching Rust vectors, per-recipient isolation, historical compatibility fixtures, and independent review remain open.
+
+### PR #14 evidence and outstanding review
+
+The TypeScript implementation now has an explicit complete shared-container writer and reader. Tests exercise one ciphertext shared by owner and multiple recipients, compressed streaming round-trip, owner-only mode, unauthorized identity rejection, stream tampering, staging-abort behavior, and chunked ReadableStream input. The reader stages plaintext and delegates final publication exclusively to the existing authenticated stream reader.
+
+These tests and implementation review are not an independent cryptographic audit. Cross-language vectors/container fixtures, Rust end-to-end implementation, historical V1–V3 fixture coverage, per-recipient distribution isolation, and independent cryptographic review remain release gates. Public V4 writing remains disabled.

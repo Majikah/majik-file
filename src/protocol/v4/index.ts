@@ -65,3 +65,13 @@ export type {
   MjkbV4RecipientKeyEnvelope,
   MjkbV4RecipientKeyHandlerOptions,
 } from "./recipient-key-handler.js";
+
+export {
+  decryptMjkbV4SharedContainer,
+  encryptMjkbV4SharedContainer,
+} from "./container.js";
+export type {
+  MjkbV4SharedContainerDecryptOptions,
+  MjkbV4SharedContainerEncryptInput,
+  MjkbV4SharedContainerEncryptOptions,
+} from "./container.js";

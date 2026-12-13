@@ -160,7 +160,7 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Implement MJKB V4 schema-1 payload encode/decode validation and exact field/recipient constraints.
 - [x] Add fixed canonical CBOR primitive vectors and payload round-trip/negative tests.
 - [ ] Add independent full-payload and cryptographic transcript vectors, then matching Rust vectors.
-- [ ] Encode cryptographic fields as native CBOR byte strings in the V4 writer.
+- [x] Encode cryptographic fields as native CBOR byte strings in the explicit V4 shared-container writer.
 - [x] Enforce caller-configured input/output limits and exact source/decrypted sizes in the uncompressed V4 stream engine (PR #11).
 - [x] Enforce bounded decompression output and expansion limits in the V4 reader using the exact declared original-size bound, a default 128 MiB window ceiling, and optional caller expansion/output limits (PR #12).
 - [x] Implement the fixed 21-byte V4 header encoder/parser and strict metadata-block codec (PR #10).
@@ -180,12 +180,12 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Implement authenticated V4 decryption for the uncompressed stream profile (PR #11).
 - [x] Implement the mandatory encrypted deterministic-CBOR final manifest and verify its counts, sizes, and content digest (PR #11).
 - [x] Add streaming Zstandard compression/decompression to the V4 writer/reader (PR #12; one standard frame, no dictionaries/skippable/concatenated/trailing data).
-- [ ] Reject duplicate/reordered/truncated/trailing records.
+- [x] Reject duplicate/reordered/truncated/trailing records through the V4 sequence validator and exact-EOF reader.
 - [x] Add uncompressed V4 stream round-trip, empty-file, multi-chunk, tamper, wrong-CEK, truncation, counter-gap, trailing-byte, and output-limit tests (PR #11).
 - [x] Add compressed V4 empty, compressible, multi-record, checksum, single-frame, dictionary/skippable, window-limit, truncation, and expansion-limit tests (PR #12).
-- [ ] Add end-to-end V4 single-recipient tests after KEM encapsulation and CEK wrapping orchestration is implemented.
-- [ ] Add V4 shared-recipient tests with owner plus multiple recipients.
-- [ ] Verify same ciphertext is decryptable by every authorized recipient.
+- [x] Add end-to-end V4 owner-only shared-container tests.
+- [x] Add V4 shared-recipient tests with owner plus multiple recipients.
+- [x] Verify one shared ciphertext is decryptable by every authorized recipient.
 - [x] Verify identity mismatches, local KEM-key mismatches, and altered wrappers cannot recover the CEK.
 
 ### Shared-mode recipient key orchestration (PR #13)
@@ -200,8 +200,26 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Collapse recipient lookup, KEM decapsulation, and wrapper authentication failures to one error.
 - [x] Best-effort wipe KEM shared secrets and derived wrapping keys; make returned CEK destruction explicit.
 - [x] Test owner plus multiple-recipient CEK recovery, duplicate rejection, key/identity mismatch, tampering, transplantation, recipient bounds, and CEK destruction.
-- [ ] Compose the recipient envelope into the complete V4 CBOR/header and authenticated stream writer.
-- [ ] Add end-to-end shared-ciphertext decryption tests for every authorized recipient.
+- [x] Compose the recipient envelope into the deterministic-CBOR payload, fixed V4 header, and authenticated stream writer (PR #14).
+- [x] Add a streaming shared-container reader that unwraps the selected CEK before authenticated stream decryption and replays the bounded metadata prefix (PR #14).
+- [x] Add end-to-end shared-ciphertext decryption tests for the owner and every authorized recipient (PR #14).
+- [x] Verify recipient selection/unwrap failures abort the staging transaction without publishing plaintext (PR #14).
+- [x] Verify tampered stream data/manifest aborts the staging transaction (PR #14).
+- [ ] Add matching shared-container fixtures and byte-for-byte cross-language TypeScript/Rust tests.
+
+
+### Shared-mode complete container composition (PR #14)
+
+- [x] Add `encryptMjkbV4SharedContainer()` to combine recipient wrapping, schema-1 payload encoding, the 21-byte header, and the authenticated record/manifest stream.
+- [x] Generate a separate fresh 12-byte content-stream nonce base; the container ID and wrapping nonces remain independently generated.
+- [x] Use the same shared CEK for every wrapper and the single content stream.
+- [x] Add `decryptMjkbV4SharedContainer()` to parse bounded metadata, select/unwrap the local recipient key, and replay the exact bytes into the authenticated stream reader.
+- [x] Best-effort wipe the recovered CEK after stream completion/failure.
+- [x] Abort the staging sink on recipient selection/unwrap failure; leave post-delegation abort handling to the stream reader without duplicate abort calls.
+- [x] Support byte arrays, ArrayBuffers, ReadableStreams, and AsyncIterables as stream sources.
+- [x] Test owner-only and owner-plus-multiple-recipient encryption, same-ciphertext recovery, compressed round-trip, unauthorized identity rejection, tampering, staging abort, and chunked source streaming.
+- [ ] Integrate the low-level V4 APIs into the stable MajikFile facade after Rust parity and independent review.
+- [ ] Add shared TypeScript/Rust fixtures and prove byte-identical metadata and end-to-end container behavior.
 
 
 ## Phase 5 — Per-recipient distribution
@@ -340,4 +358,6 @@ Copy this into every implementation PR and update it before merge:
 | [PR #11](https://github.com/Majikah/majik-file/pull/11) | 2026-12-13 | Authenticated uncompressed V4 chunk stream, encrypted deterministic-CBOR final manifest, exact EOF/digest/size verification, and transactional staging sink | Merged — Node 22/24 CI and both CodeQL analyses passed |
 | [PR #12](https://github.com/Majikah/majik-file/pull/12) | 2026-12-13 | Incremental Zstandard V4 compression/decompression, one-frame and window validation, checksum verification, and bounded plaintext publication | Merged — Node 22/24 CI and both CodeQL analyses passed |
 
-| [PR #13](https://github.com/Majikah/majik-file/pull/13) | 2026-12-13 | Shared-mode recipient key orchestration, authenticated CEK wrapping, local identity/KEM-key checks, explicit CEK lifecycle, and tests | Draft — Node 22/24 typecheck, lint, tests, build, and both CodeQL analyses passed |
+| [PR #13](https://github.com/Majikah/majik-file/pull/13) | 2026-12-13 | Shared-mode recipient key orchestration, authenticated CEK wrapping, local identity/KEM-key checks, explicit CEK lifecycle, and tests | Merged — Node 22/24 typecheck, lint, tests, build, and both CodeQL analyses passed |
+
+| [PR #14](https://github.com/Majikah/majik-file/pull/14) | 2026-12-13 | Complete low-level shared-container writer/reader composing recipient wrappers, deterministic CBOR/header, authenticated stream, and multi-recipient tests | Ready for review — Node 22/24 typecheck, lint, tests, build, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
