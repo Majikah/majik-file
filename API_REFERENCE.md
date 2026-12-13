@@ -40,6 +40,8 @@ Decrypt APIs accept an unlocked MajikKey instance or the minimal identity object
 type MajikFileDecryptIdentity = {
   fingerprint: MajikKeyFingerprint;
   mlKemSecretKey: Uint8Array;
+  publicKey?: MajikKeyAddress;
+  mlKemPublicKey?: Uint8Array;
 };
 ~~~
 
@@ -67,8 +69,8 @@ Creates a shared-mode MJKB V4 file. The owner is included as an explicit recipie
 |---|---|
 | data | Plaintext as Uint8Array or ArrayBuffer. |
 | userId | Required record owner identifier. |
-| identity | Owner's public Majik Key identity and ML-KEM public key. |
-| recipients | Optional additional public recipients. |
+| identity | Owner's public Majik Key identity and ML-KEM public key, or a MajikKey instance. |
+| recipients | Optional additional public recipients or MajikKey instances. |
 | originalName, mimeType | Optional metadata; MIME type may be inferred from the filename. |
 | id | Optional record ID; generated when omitted. |
 | compressionLevel | Zstandard level 1–22; defaults to 6. |
@@ -293,3 +295,74 @@ The root entry point also re-exports handler contracts and registries:
 - Crypto suite and transcript descriptors, CBOR helpers, constants, validators, compressor, and MJKB codec helpers.
 
 Handler interfaces are extension points, not a promise that every algorithm in an external registry is implemented or enabled. The V4 production suite is fixed by the wire specification; adding a new write-enabled suite requires protocol versioning, test vectors, interoperability work, and security review.
+
+## MajikKey inputs and the utilities subpath
+
+The `MajikFile.create()` API accepts either a public `MajikFileEncryptionIdentity` or a `MajikKey` instance directly. A `MajikKey` may be locked for encryption because only its public identity and ML-KEM-768 public key are used.
+
+~~~ts
+import { MajikFile } from "@majikah/majik-file";
+import { MajikKey } from "@majikah/majik-key";
+
+const ownerKey = await MajikKey.fromMJKKEY(ownerBytes);
+const recipientKey = await MajikKey.fromMJKKEY(recipientBytes);
+
+const file = await MajikFile.create({
+  data: plaintext,
+  userId,
+  identity: ownerKey,
+  recipients: [recipientKey],
+});
+
+// Decryption accepts a MajikKey directly, but it must be unlocked.
+await recipientKey.unlock(passphrase);
+const decrypted = await MajikFile.decrypt(file.toBinaryBytes(), recipientKey);
+~~~
+
+The decrypt API also accepts the compatibility form containing only `fingerprint` and `mlKemSecretKey`. When a full identity or `MajikKey` is supplied, V4 can additionally bind the public identity and ML-KEM public key against recipient metadata.
+
+### `@majikah/majik-file/utils`
+
+The standalone `./utils` subpath contains identity conversion, input normalization, and migration helpers:
+
+~~~ts
+import {
+  majikKeyToEncryptionIdentity,
+  majikKeyToDecryptionIdentity,
+  majikKeyToRecipient,
+  normalizeMajikFileIdentity,
+  normalizeMajikFileEncryptionIdentity,
+  normalizeMajikFileDecryptionIdentity,
+  migrateMajikFileToV4,
+  migrateMajikFileToV4Adaptive,
+  normalizeMajikFileV4MigrationOptions,
+  reconstructMajikFileAsV4,
+} from "@majikah/majik-file/utils";
+~~~
+
+| Helper | Purpose |
+|---|---|
+| `majikKeyToEncryptionIdentity(key)` | Project a MajikKey into public encryption identity material. A locked key is allowed. |
+| `majikKeyToDecryptionIdentity(key)` | Project an unlocked MajikKey into full decryption identity material, including V4 public binding fields. |
+| `majikKeyToRecipient(key)` | Convert a MajikKey into the public recipient shape. |
+| `normalizeMajikFileIdentity(input, purpose)` | Normalize a key or identity object for `"encryption"` or `"decryption"`. |
+| `normalizeMajikFileEncryptionIdentity(input)` | Validate and normalize an encryption identity or MajikKey. |
+| `normalizeMajikFileDecryptionIdentity(input)` | Validate and normalize a decryption identity or unlocked MajikKey. |
+| `normalizeMajikFileV4MigrationOptions(options)` | Normalize source, target, and recipient key inputs for migration. |
+| `migrateMajikFileToV4(source, options)` | Authenticate and migrate a V1–V3 artifact to V4. |
+| `migrateMajikFileToV4Adaptive(source, sink, options)` | Use the adaptive transactional in-memory/streaming migration path for a replayable Blob. |
+| `reconstructMajikFileAsV4(json, source, options)` | Reconstruct a metadata record and migrate its predecessor binary to V4. |
+
+A typical migration can pass MajikKey accounts without manually projecting either identity:
+
+~~~ts
+const migrated = await migrateMajikFileToV4(legacyBinary, {
+  sourceIdentity: sourceKey, // must be unlocked
+  targetIdentity: targetKey, // may remain locked
+  recipients: [additionalRecipientKey],
+});
+
+const recovered = await MajikFile.decrypt(migrated.binary, targetKey);
+~~~
+
+**Key lifecycle:** `majikKeyToDecryptionIdentity()` exposes the live ML-KEM secret-key buffer owned by the MajikKey store. Do not mutate or zeroize that buffer directly; call `key.lock()` when the account should release its decrypted key material. The helpers do not serialize or persist key material.

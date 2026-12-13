@@ -94,6 +94,10 @@ The high-level create() facade returns an instance containing the complete encry
 
 The older encryptReaderToWriter() and decryptReaderToWriter() functions are **MJKB V3 compatibility APIs**, not V4 writers/readers.
 
+## Utilities
+
+The `@majikah/majik-file/utils` subpath provides MajikKey-to-identity conversion, identity normalization, and V1–V3 to V4 migration helpers. It also lets `MajikFile.create()` and migration options accept `MajikKey` instances directly. See the [API reference](./API_REFERENCE.md#majikkey-inputs-and-the-utilities-subpath) for examples and key-lifecycle notes.
+
 ## Documentation
 
 - [API reference](./API_REFERENCE.md) — public classes, identities, migration, signatures, streaming, and advanced exports.
