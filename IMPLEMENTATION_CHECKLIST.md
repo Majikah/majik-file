@@ -92,23 +92,26 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 
 ## Phase 3 — Crypto handler registry
 
-- [ ] Implement KEMHandler interface.
-- [ ] Implement KEM registry and immutable lookup.
-- [ ] Implement ML-KEM-768 adapter backed by Majik Key / Noble PQ.
-- [ ] Validate KEM public and secret key inputs.
-- [ ] Support variable shared-secret lengths in the handler contract.
-- [ ] Implement EncryptionHandler interface.
-- [ ] Implement authenticated AES-256-GCM handler.
-- [ ] Implement explicit key, nonce, and tag metadata.
-- [ ] Require associated-data support.
-- [ ] Implement KeyDerivationHandler.
-- [ ] Implement HKDF-SHA-256.
-- [ ] Add domain-separated derivation labels for content and recipient wrapping keys.
-- [ ] Integrate MajikHash / hash-handler registry.
-- [ ] Integrate compression handlers and stream adapters.
-- [ ] Define CryptoSuite contract and registry.
-- [ ] Add valid-suite and invalid-combination tests.
-- [ ] Add handler known-answer tests and tamper tests.
+### Concrete adapters and runtime registries (PR #6)
+- [x] Implement KEMHandler interface and immutable registry.
+- [x] Validate KEM handlers against Majik Key purpose, implemented flag, and allowed maturity status.
+- [x] Implement ML-KEM-768 adapter backed by Majik Key 1.4.0 primitives.
+- [x] Validate ML-KEM-768 public-key, secret-key, encapsulation, and shared-secret sizes.
+- [x] Preserve variable shared-secret lengths in the KEM contract; the V4 protocol delegates key sizing to the selected KDF.
+- [x] Implement AES-256-GCM EncryptionHandler with mandatory associated data.
+- [x] Declare and validate explicit 32-byte key, 12-byte nonce, and 16-byte tag metadata.
+- [x] Ensure AEAD authentication failure returns null and AES/GCM state is cleaned up.
+- [x] Implement HKDF-SHA-256 using Noble Hashes 2.5.0.
+- [x] Validate HKDF input/output bounds and zeroize the extracted PRK.
+- [x] Add distinct V4 context labels for content-key and recipient-wrap-key derivation; exact transcript encoding remains Phase 4.
+- [x] Reuse Majik Signature MajikHash and HASH_HANDLER_REGISTRY.
+- [x] Reuse CompressionCodec with an immutable Zstandard codec registry.
+- [x] Implement immutable AEAD and KDF registries.
+- [x] Implement CryptoSuiteRegistry with fail-closed validation of KEM, KDF, AEAD, hash, compression, and explicit stream-profile references.
+- [x] Register a provisional default V4 suite descriptor; it does not enable V4 writes.
+- [x] Add RFC 5869 known-answer, KEM encapsulation/decapsulation, AEAD known-answer/AAD/tamper, registry-validation, and suite-validation tests.
+- [ ] Add more ML-KEM parameter-set adapters only when their Majik Key key-generation and persisted-key lifecycle are supported and tested.
+- [ ] Freeze final KDF transcript bytes, recipient AAD, and stream profile with TypeScript/Rust vectors in Phase 4.
 
 ## Phase 4 — MJKB V4 CBOR and shared encryption
 
@@ -259,4 +262,5 @@ Copy this into every implementation PR and update it before merge:
 |---|---|---|---|
 | [PR #3](https://github.com/Majikah/majik-file/pull/3) | 2026-12-13 | Architecture baseline, dependency alignment, explicit Signature V1 compatibility, CI runtime alignment, living plan/checklist, and V4 proposal | Merged — all required CI and security checks passed |
 | [PR #4](https://github.com/Majikah/majik-file/pull/4) | 2026-12-13 | KEMHandler, EncryptionHandler, KeyDerivationHandler and CryptoSuiteV4 contracts; V1/V2 compatibility tests; fixture provenance policy and V4 security review checklist | Merged — Node 22/24 CI, CodeQL, and Socket checks passed; historical fixtures remain outstanding |
-| [PR #5](https://github.com/Majikah/majik-file/pull/5) | 2026-12-13 | Explicit V1/V2/V3 protocol handlers and dispatcher; facade delegation; version-routing, unknown-version, and no-fallback tests | Draft — Node 22/24 typecheck, lint, 86 tests, and build passed; CodeQL JavaScript/TypeScript and Actions analyses passed; historical fixtures remain outstanding |
+| [PR #5](https://github.com/Majikah/majik-file/pull/5) | 2026-12-13 | Explicit V1/V2/V3 protocol handlers and dispatcher; facade delegation; version-routing, unknown-version, and no-fallback tests | Merged — Node 22/24 typecheck, lint, 86 tests, and build passed; CodeQL analyses passed; historical fixtures remain outstanding |
+| [PR #6](https://github.com/Majikah/majik-file/pull/6) | 2026-12-13 | ML-KEM-768, AES-256-GCM and HKDF-SHA-256 adapters; immutable KEM/AEAD/KDF/compression/suite registries; MajikHash reuse; known-answer and tamper tests | Draft — Node 22/24 typecheck, lint, crypto tests and build passed; CodeQL JavaScript/TypeScript and Actions analyses passed; legacy historical fixtures remain outstanding |
