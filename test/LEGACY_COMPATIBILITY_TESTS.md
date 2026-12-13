@@ -37,6 +37,12 @@ The preferred upgrade target is V4. `MajikFile.migrateToV4()` detects V1/V2/V3, 
 
 The current migration API decrypts legacy sources into memory before writing V4. A future storage-oriented streaming overload is still required for very large historical containers and for workflows that must avoid holding the full plaintext/container in memory.
 
+## Adaptive streaming migration coverage
+
+The migration suite uses a replayable Blob containing a real generated V3 container. It verifies the streaming decrypt-to-encrypt bridge, final-manifest authentication, source/target digest equality, optional MJKS preservation, and transactional destination commit/abort. The default adaptive strategy streams V3 sources larger than 32 MiB; tests use a one-byte threshold to exercise that path deterministically. Small inputs use the in-memory migration path. Recoverable allocation-error classification is tested separately because intentionally exhausting the CI process heap is unsafe and nondeterministic.
+
+V1/V2 remain whole-buffer readers. The adaptive migration API rejects them above its configured source-size threshold; a future streaming legacy AEAD/decompression implementation is required before those formats can use large-file fallback.
+
 ## Frozen historical corpus remains a separate requirement
 
 The `test/fixtures/mjkb/` directory remains reserved for immutable, provenance-backed binaries. A future artifact must include the generating SDK version/source commit, exact binary SHA-256 and byte length, public metadata, recipient test identities, and a separate test-only decrypt identity. A runtime-generated vector must never be relabelled as a historical fixture.

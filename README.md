@@ -176,6 +176,30 @@ attached to or represented as a signature over the new V4 ciphertext. V4
 inputs are already current and are rejected by the migration operation rather
 than needlessly re-encrypted. Migration never overwrites the input artifact.
 
+### Adaptive streaming migration
+
+For replayable `Blob` sources and file/object storage adapters, use
+`MajikFile.migrateToV4Adaptive(source, destination, options)`. The destination
+must stage bytes without publishing them from `write()`; its `commit()` is
+called only after V3 source authentication, V4 manifest completion, and
+source/target plaintext digest equality succeed. `abort()` discards partial
+output on any failure.
+
+The default `maxInMemoryBytes` threshold is 32 MiB. Larger V3 files stream
+from the existing authenticated V3 reader directly into the V4 writer. Smaller
+files use the existing in-memory migration path first; narrowly classified,
+recoverable allocation errors trigger a retry from the original Blob through
+the V3 stream path. The Blob is replayable, so the retry does not reuse a
+consumed stream. Genuine process/heap OOM may terminate the runtime and cannot
+be relied on to reach a catch block.
+
+V1/V2 still use whole-buffer AES-GCM and decompression. They are rejected by
+the adaptive API when their source Blob exceeds the in-memory threshold;
+there is not yet a compatible V1/V2 streaming decryptor. The threshold is a
+source-size routing heuristic, not a guarantee of peak heap usage or a
+decompression-expansion limit.
+
+
 ---
 
 ## Streaming API

@@ -77,6 +77,8 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 - [x] Legacy XOR key recovery remains confined to V1/V2/V3 read-only compatibility paths.
 - [x] V1/V2/V3 migration requires successful version-specific authenticated decryption/decompression before V4 output creation (PR #17).
 - [x] Original MJKS signature bytes remain source-only, unverified evidence and are not attached to migrated output (PR #17).
+- [x] V3 stream migration authenticates the source final manifest and verifies source/target plaintext digest equality before committing staged V4 output (PR #18).
+- [ ] V1/V2 bounded streaming decrypt/decompression remains open; source-size preflight is not a decompression-bomb limit.
 - [ ] V4 export migration must require authenticated V4 final-manifest validation before release integration.
 - [ ] Confirm legacy reader behavior remains unchanged by V4 handler registration in a separate security review.
 
@@ -118,3 +120,10 @@ The version-neutral TypeScript inspection API parses public V1–V3 JSON payload
 ### PR #17 migration and compatibility boundary
 
 The migration API auto-detects V1, V2, or V3 and writes a V4 shared container directly. It separates the source decrypting identity from the destination V4 owner/recipient identity set and creates no target until the matching legacy authentication/decompression succeeds. The returned provenance includes hashes of the exact source artifact, source MJKB body, plaintext, and destination V4 container. Optional MJKS evidence is copied verbatim and marked unverified/source-container-only. This does not complete the independent review or frozen-fixture requirements; V4 files above the legacy in-memory decrypt boundary still need a transactional streaming migration/storage overload.
+
+
+### PR #18 adaptive migration boundary
+
+The adaptive migration API accepts only replayable Blob sources so a bounded memory-pressure retry can reopen the exact source. V3 can stream because its reader authenticates records incrementally and authenticates the final manifest before the stream closes. Its declared original byte count is read provisionally from the fixed-length final trailer to build V4 metadata, then checked against the fully authenticated V3 result. V4 writes to an unpublished transactional sink; commit occurs only after both readers/writers succeed and their plaintext digests match. A failed V3 final-manifest authentication aborts the staged V4 bytes.
+
+The 32 MiB default threshold is a routing heuristic, not a strict peak-heap bound. Only known catchable allocation errors trigger fallback; fatal runtime OOM can terminate execution. V1/V2 remain whole-buffer readers in this implementation and do not use this V3 streaming path. Their decompression expansion is not bounded by this PR.
