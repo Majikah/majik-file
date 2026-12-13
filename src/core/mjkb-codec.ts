@@ -7,15 +7,17 @@
  * a future format change touches exactly one file.
  *
  * Version-aware: decodeMjkb() reads v1/v2 legacy files and v3 streaming
- * files, handing back the payload shape unmodified —
- * it does NOT decide compression policy. That decision (reading the v2 `z`
+ * files. It bounds and validates legacy payload structure/key material, but
+ * does NOT decide compression policy. That decision (reading the v2 `z`
  * flag, resolving the v2 `ca` algorithm tag, or falling back to
  * shouldCompressMime() for v1) belongs to MajikFile._decryptCore(), keeping
  * this module a pure structural codec.
  */
 
 import {
+  AES_KEY_LEN,
   IV_LENGTH,
+  ML_KEM_CT_LEN,
   MJKB_VERSION,
   MJKB_VERSION_V2,
   MJKB_SUPPORTED_VERSIONS,
@@ -37,16 +39,182 @@ import type {
 
 export const MJKB_MAGIC = [0x4d, 0x4a, 0x4b, 0x42]; // "MJKB"
 
+const MAX_LEGACY_JSON_PAYLOAD_BYTES = 1024 * 1024;
+/** Historical V1/V2 readers accept 100 additional recipients plus the owner. */
+export const MAX_LEGACY_GROUP_ENTRIES = 101;
+const MAX_LEGACY_FINGERPRINT_BYTES = 256;
+const MAX_LEGACY_FILENAME_BYTES = 16 * 1024;
+const MAX_LEGACY_MIME_BYTES = 4 * 1024;
+const MAX_LEGACY_CONTEXT_BYTES = 4 * 1024;
+const MAX_LEGACY_COMPRESSION_ALGORITHM_BYTES = 128;
+const CANONICAL_BASE64 =
+  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+function assertLegacyText(
+  value: unknown,
+  label: string,
+  maximumBytes: number,
+  nullable = false,
+): void {
+  if (nullable && value === null) return;
+  if (typeof value !== "string") {
+    throw MajikFileError.formatError("Malformed MJKB payload: " + label + " must be text" + (nullable ? " or null" : ""));
+  }
+
+  for (let index = 0; index < value.length; index += 1) {
+    const unit = value.charCodeAt(index);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) {
+        throw MajikFileError.formatError("Malformed MJKB payload: " + label + " contains an unpaired surrogate");
+      }
+      index += 1;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      throw MajikFileError.formatError("Malformed MJKB payload: " + label + " contains an unpaired surrogate");
+    }
+  }
+
+  if (new TextEncoder().encode(value).byteLength > maximumBytes) {
+    throw MajikFileError.formatError("Malformed MJKB payload: " + label + " exceeds " + maximumBytes + " UTF-8 bytes");
+  }
+}
+
+function decodeCanonicalLegacyBase64(
+  value: unknown,
+  expectedBytes: number,
+  label: string,
+): Uint8Array {
+  const expectedCharacters = Math.ceil(expectedBytes / 3) * 4;
+  if (
+    typeof value !== "string" ||
+    value.length !== expectedCharacters ||
+    !CANONICAL_BASE64.test(value)
+  ) {
+    throw MajikFileError.formatError("Malformed MJKB payload: " + label + " must be canonical base64 for exactly " + expectedBytes + " bytes");
+  }
+
+  let decoded: Uint8Array;
+  try {
+    decoded = base64ToArray(value);
+  } catch {
+    throw MajikFileError.formatError("Malformed MJKB payload: " + label + " is not valid base64");
+  }
+
+  if (decoded.byteLength !== expectedBytes || arrayToBase64(decoded) !== value) {
+    decoded.fill(0);
+    throw MajikFileError.formatError("Malformed MJKB payload: " + label + " has a non-canonical or invalid byte length");
+  }
+  return decoded;
+}
+
+function assertCanonicalLegacyBase64(
+  value: unknown,
+  expectedBytes: number,
+  label: string,
+): void {
+  const decoded = decodeCanonicalLegacyBase64(value, expectedBytes, label);
+  decoded.fill(0);
+}
+
+function validateLegacyRecipientList(value: unknown): asserts value is MajikFileGroupKey[] {
+  if (
+    !Array.isArray(value) ||
+    value.length < 1 ||
+    value.length > MAX_LEGACY_GROUP_ENTRIES
+  ) {
+    throw MajikFileError.formatError(
+      "Malformed MJKB payload: group recipient count must be between 1 and " + MAX_LEGACY_GROUP_ENTRIES,
+    );
+  }
+
+  const fingerprints = new Set<string>();
+  for (const [index, item] of value.entries()) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw MajikFileError.formatError("Malformed MJKB payload: recipient entry " + index + " must be an object");
+    }
+    const entry = item as Record<string, unknown>;
+    assertLegacyText(
+      entry.fingerprint,
+      "recipient fingerprint",
+      MAX_LEGACY_FINGERPRINT_BYTES,
+    );
+    if (typeof entry.fingerprint !== "string" || entry.fingerprint.trim().length === 0) {
+      throw MajikFileError.formatError("Malformed MJKB payload: recipient fingerprint must not be empty");
+    }
+    if (fingerprints.has(entry.fingerprint)) {
+      throw MajikFileError.formatError("Malformed MJKB payload: duplicate recipient fingerprint");
+    }
+    fingerprints.add(entry.fingerprint);
+    assertCanonicalLegacyBase64(
+      entry.mlKemCipherText,
+      ML_KEM_CT_LEN,
+      "recipient ML-KEM ciphertext",
+    );
+    assertCanonicalLegacyBase64(
+      entry.encryptedAesKey,
+      AES_KEY_LEN,
+      "recipient encrypted AES key",
+    );
+  }
+}
+
+function validateLegacyPayload(
+  version: 1 | 2,
+  value: Record<string, unknown>,
+): void {
+  assertLegacyText(value.n, "file name", MAX_LEGACY_FILENAME_BYTES, true);
+  assertLegacyText(value.m, "MIME type", MAX_LEGACY_MIME_BYTES, true);
+
+  const hasSingleField = Object.prototype.hasOwnProperty.call(value, "mlKemCipherText");
+  const hasGroupField = Object.prototype.hasOwnProperty.call(value, "keys");
+  if (hasSingleField === hasGroupField) {
+    throw MajikFileError.formatError(
+      "Malformed MJKB payload: exactly one of single-recipient or group-recipient key material is required",
+    );
+  }
+
+  if (hasGroupField) {
+    validateLegacyRecipientList(value.keys);
+  } else {
+    assertCanonicalLegacyBase64(
+      value.mlKemCipherText,
+      ML_KEM_CT_LEN,
+      "single-recipient ML-KEM ciphertext",
+    );
+  }
+
+  if (version === 1) {
+    assertLegacyText(value.c, "legacy context", MAX_LEGACY_CONTEXT_BYTES, true);
+    return;
+  }
+
+  if (typeof value.z !== "boolean") {
+    throw MajikFileError.formatError("Malformed MJKB v2 payload: compression flag must be boolean");
+  }
+  if (value.ca !== undefined) {
+    assertLegacyText(
+      value.ca,
+      "compression algorithm",
+      MAX_LEGACY_COMPRESSION_ALGORITHM_BYTES,
+    );
+    if (typeof value.ca === "string" && value.ca.length === 0) {
+      throw MajikFileError.formatError("Malformed MJKB v2 payload: compression algorithm must not be empty");
+    }
+  }
+}
+
 export function isMjkbGroupPayload<T extends AnyMjkbPayload>(
   p: T,
 ): p is Extract<T, { keys: MajikFileGroupKey[] }> {
-  return "keys" in p && Array.isArray((p as { keys: unknown }).keys);
+  return !!p && typeof p === "object" &&
+    "keys" in p && Array.isArray((p as { keys: unknown }).keys);
 }
 
 export function isMjkbSinglePayload<T extends AnyMjkbPayload>(
   p: T,
 ): p is Exclude<T, { keys: MajikFileGroupKey[] }> {
-  return "mlKemCipherText" in p && !("keys" in p);
+  return !!p && typeof p === "object" &&
+    "mlKemCipherText" in p && !("keys" in p);
 }
 
 /** True for v2/v3 payloads, which carry an explicit compression flag. */
@@ -143,14 +311,17 @@ export function decodeMjkb(raw: Uint8Array): DecodedMjkb {
   );
 
   const lenOffset = MJKB_MAGIC.length + 1 + IV_LENGTH;
-  const payloadLen =
-    (raw[lenOffset] << 24) |
-    (raw[lenOffset + 1] << 16) |
-    (raw[lenOffset + 2] << 8) |
-    raw[lenOffset + 3];
+  const payloadLen = new DataView(
+    raw.buffer,
+    raw.byteOffset + lenOffset,
+    4,
+  ).getUint32(0, false);
 
   if (payloadLen <= 0) {
     throw MajikFileError.formatError("Malformed .mjkb: invalid payload length");
+  }
+  if (payloadLen > MAX_LEGACY_JSON_PAYLOAD_BYTES) {
+    throw MajikFileError.formatError("Malformed MJKB JSON payload exceeds 1 MiB");
   }
 
   const payloadStart = lenOffset + 4;
@@ -161,14 +332,10 @@ export function decodeMjkb(raw: Uint8Array): DecodedMjkb {
     );
   }
 
-  if (version === MJKB_VERSION && payloadLen > 1024 * 1024) {
-    throw MajikFileError.formatError("Malformed MJKB v3: payload JSON exceeds 1 MiB");
-  }
-
   let parsed: unknown;
   try {
     parsed = JSON.parse(
-      new TextDecoder().decode(raw.slice(payloadStart, ciphertextStart)),
+      new TextDecoder("utf-8", { fatal: true }).decode(raw.subarray(payloadStart, ciphertextStart)),
     );
   } catch {
     throw MajikFileError.formatError(
@@ -194,8 +361,10 @@ export function decodeMjkb(raw: Uint8Array): DecodedMjkb {
     }
     payload = parsed as MjkbPayloadV3;
   } else if (version === MJKB_VERSION_V2) {
+    validateLegacyPayload(2, parsed as Record<string, unknown>);
     payload = parsed as MjkbPayloadV2;
   } else {
+    validateLegacyPayload(1, parsed as Record<string, unknown>);
     payload = parsed as MjkbPayloadV1;
   }
 
@@ -230,14 +399,39 @@ export function resolveAesKeyFromPayload(
   payload: AnyMjkbPayload,
   identity: { fingerprint: string; mlKemSecretKey: Uint8Array },
 ): Uint8Array {
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    !identity ||
+    typeof identity.fingerprint !== "string" ||
+    !(identity.mlKemSecretKey instanceof Uint8Array)
+  ) {
+    throw MajikFileError.invalidInput("Legacy payload and recipient identity are required");
+  }
+
   if (isMjkbSinglePayload(payload)) {
-    const cipherText = base64ToArray(payload.mlKemCipherText);
-    return mlKemDecapsulate(cipherText, identity.mlKemSecretKey);
+    if ("keys" in payload) {
+      throw MajikFileError.formatError("Malformed .mjkb payload: ambiguous recipient key material");
+    }
+    const cipherText = decodeCanonicalLegacyBase64(
+      payload.mlKemCipherText,
+      ML_KEM_CT_LEN,
+      "single-recipient ML-KEM ciphertext",
+    );
+    try {
+      return mlKemDecapsulate(cipherText, identity.mlKemSecretKey);
+    } finally {
+      cipherText.fill(0);
+    }
   }
 
   if (isMjkbGroupPayload(payload)) {
+    if ("mlKemCipherText" in payload) {
+      throw MajikFileError.formatError("Malformed .mjkb payload: ambiguous recipient key material");
+    }
+    validateLegacyRecipientList(payload.keys);
     const entry = payload.keys.find(
-      (k) => k.fingerprint === identity.fingerprint,
+      (candidate) => candidate.fingerprint === identity.fingerprint,
     );
     if (!entry) {
       throw MajikFileError.decryptionFailed(
@@ -245,17 +439,29 @@ export function resolveAesKeyFromPayload(
       );
     }
 
-    const cipherText = base64ToArray(entry.mlKemCipherText);
-    const encryptedAesKey = base64ToArray(entry.encryptedAesKey);
-    const sharedSecret = mlKemDecapsulate(cipherText, identity.mlKemSecretKey);
-
-    return withZeroize([sharedSecret], () => {
-      const aesKey = new Uint8Array(encryptedAesKey.length);
-      for (let i = 0; i < aesKey.length; i++) {
-        aesKey[i] = encryptedAesKey[i] ^ sharedSecret[i];
-      }
-      return aesKey;
-    });
+    const cipherText = decodeCanonicalLegacyBase64(
+      entry.mlKemCipherText,
+      ML_KEM_CT_LEN,
+      "recipient ML-KEM ciphertext",
+    );
+    const encryptedAesKey = decodeCanonicalLegacyBase64(
+      entry.encryptedAesKey,
+      AES_KEY_LEN,
+      "recipient encrypted AES key",
+    );
+    try {
+      const sharedSecret = mlKemDecapsulate(cipherText, identity.mlKemSecretKey);
+      return withZeroize([sharedSecret], () => {
+        const aesKey = new Uint8Array(AES_KEY_LEN);
+        for (let index = 0; index < AES_KEY_LEN; index += 1) {
+          aesKey[index] = encryptedAesKey[index]! ^ sharedSecret[index]!;
+        }
+        return aesKey;
+      });
+    } finally {
+      cipherText.fill(0);
+      encryptedAesKey.fill(0);
+    }
   }
 
   throw MajikFileError.formatError(
