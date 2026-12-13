@@ -196,6 +196,16 @@ export async function prepareMjkbBlob(
     throw MajikFileError.formatError('Malformed .mjkb: missing "MJKB" magic bytes');
   }
 
+  const declaredVersion = fixedHeader[4];
+  if (declaredVersion === 4) {
+    throw MajikFileError.invalidInput(
+      "MJKB V4 is already current; migration accepts predecessor versions V1–V3 only",
+    );
+  }
+  if (declaredVersion !== 1 && declaredVersion !== 2 && declaredVersion !== 3) {
+    throw MajikFileError.unsupportedVersion(declaredVersion, 3);
+  }
+
   const payloadLength = readU32be(fixedHeader, 17);
   if (
     payloadLength <= 0 ||
