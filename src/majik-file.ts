@@ -51,6 +51,12 @@ import {
 import type { MjkbInspectionResult } from "./protocol/protocol-dispatcher.js";
 import { MJKB_V4_FORMAT_VERSION } from "./core/crypto/transcripts/mjkb-v4.js";
 import { encryptMjkbV4SharedContainer } from "./protocol/v4/container.js";
+import {
+  isRecoverableMemoryPressure,
+  migrateV3BlobToV4Stream,
+  prepareMjkbBlob,
+} from "./protocol/migration/streaming.js";
+import type { MajikFileV4MigrationSink } from "./protocol/migration/streaming.js";
 import type {
   MajikFileJSON,
   MajikFileCreateOptions,
@@ -269,6 +275,26 @@ export interface MajikFileV4MigrationResult {
   readonly binary: Uint8Array;
   readonly provenance: MajikFileMigrationProvenance;
 }
+
+/** Adaptive migration controls for a replayable Blob source and transactional destination. */
+export interface MajikFileAdaptiveV4MigrationOptions extends MajikFileV4MigrationOptions {
+  /**
+   * Maximum source Blob size for the in-memory convenience path.
+   * Larger V3 files stream directly to the supplied destination.
+   * @default 32 MiB
+   */
+  readonly maxInMemoryBytes?: number;
+  /** Maximum old MJKS JSON trailer retained in memory. @default 1 MiB */
+  readonly maxSignatureBytes?: number;
+}
+
+/** Result of the adaptive migration strategy selected for one Blob source. */
+export interface MajikFileAdaptiveV4MigrationResult {
+  readonly strategy: "in-memory" | "streaming" | "streaming-fallback";
+  readonly provenance: MajikFileMigrationProvenance;
+}
+
+export type { MajikFileV4MigrationSink };
 export class MajikFile {
   // ── Metadata ─────────────────────────────────────────────────────────────
 
@@ -980,6 +1006,145 @@ export class MajikFile {
       secureFill(plaintext);
     }
   }
+  /**
+   * Adaptive, transactional migration for replayable Blob sources.
+   *
+   * Small inputs first use migrateToV4(). V3 inputs above maxInMemoryBytes
+   * go straight through the V3 authenticated streaming reader into the V4
+   * stream writer. If the small-file attempt raises a narrowly classified,
+   * recoverable allocation error, V3 is retried from the original Blob using
+   * the streaming path.
+   *
+   * V1/V2 use whole-buffer AES-GCM compatibility readers and cannot currently
+   * fall back to the V3 streaming reader. Oversized V1/V2 inputs are rejected
+   * before loading the complete source into memory.
+   *
+   * The destination must be an unpublished transactional sink. commit() is
+   * called only after source authentication, target-manifest completion, and
+   * source/target plaintext digest equality have all succeeded.
+   */
+  static async migrateToV4Adaptive(
+    source: Blob,
+    destination: MajikFileV4MigrationSink,
+    options: MajikFileAdaptiveV4MigrationOptions,
+  ): Promise<MajikFileAdaptiveV4MigrationResult> {
+    if (!source || typeof source.slice !== "function") {
+      throw MajikFileError.invalidInput("migrateToV4Adaptive requires a replayable Blob source");
+    }
+    if (
+      !destination ||
+      typeof destination.write !== "function" ||
+      typeof destination.commit !== "function" ||
+      typeof destination.abort !== "function"
+    ) {
+      throw MajikFileError.invalidInput(
+        "migrateToV4Adaptive requires a transactional destination with write, commit, and abort",
+      );
+    }
+    if (!options || typeof options !== "object") {
+      throw MajikFileError.invalidInput("V4 migration options are required");
+    }
+    const maxInMemoryBytes =
+      options.maxInMemoryBytes ?? 32 * 1024 * 1024;
+    if (
+      !Number.isSafeInteger(maxInMemoryBytes) ||
+      maxInMemoryBytes < 0
+    ) {
+      throw MajikFileError.invalidInput(
+        "maxInMemoryBytes must be a non-negative safe integer",
+      );
+    }
+
+    const prepared = await prepareMjkbBlob(
+      source,
+      options.maxSignatureBytes ?? 1024 * 1024,
+    );
+    if (prepared.inspection.version === MJKB_V4_FORMAT_VERSION) {
+      throw MajikFileError.invalidInput(
+        "MJKB V4 is already current; migration accepts predecessor versions V1–V3 only",
+      );
+    }
+    const sourceVersion = prepared.inspection.version;
+
+    const streamV3 = async (): Promise<MajikFileAdaptiveV4MigrationResult> => {
+      const provenance = await migrateV3BlobToV4Stream(source, destination, {
+        sourceIdentity: MajikFile._resolveDecryptIdentity(options.sourceIdentity),
+        targetIdentity: options.targetIdentity,
+        recipients: options.recipients,
+        originalName: options.originalName,
+        mimeType: options.mimeType,
+        compressionApplied: options.compressionApplied,
+        compressionLevel: options.compressionLevel,
+        maxBytes: options.maxBytes,
+        maxTransformedBytes: options.maxTransformedBytes,
+        maxZstdWindowBytes: options.maxZstdWindowBytes,
+        maxSignatureBytes: options.maxSignatureBytes,
+        signal: options.signal,
+      });
+      return Object.freeze({ strategy: "streaming" as const, provenance });
+    };
+
+    if (source.size > maxInMemoryBytes && sourceVersion === 3) {
+      return streamV3();
+    }
+    if (source.size > maxInMemoryBytes && sourceVersion !== 3) {
+      throw MajikFileError.invalidInput(
+        `MJKB V${sourceVersion} exceeds maxInMemoryBytes and its legacy whole-buffer decryptor has no streaming fallback yet`,
+      );
+    }
+
+    let migrated: MajikFileV4MigrationResult;
+    try {
+      migrated = await MajikFile.migrateToV4(source, options);
+    } catch (error) {
+      if (sourceVersion === 3 && isRecoverableMemoryPressure(error)) {
+        const fallback = await streamV3();
+        return Object.freeze({
+          strategy: "streaming-fallback" as const,
+          provenance: fallback.provenance,
+        });
+      }
+      if (sourceVersion !== 3 && isRecoverableMemoryPressure(error)) {
+        throw new AggregateError(
+          [error],
+          `MJKB V${sourceVersion} uses whole-buffer legacy AES-GCM and cannot be retried through the V3 streaming reader`,
+        );
+      }
+      throw error;
+    }
+
+    let committed = false;
+    try {
+      const chunkSize = 64 * 1024;
+      for (let offset = 0; offset < migrated.binary.byteLength; offset += chunkSize) {
+        await destination.write(
+          migrated.binary.subarray(
+            offset,
+            Math.min(migrated.binary.byteLength, offset + chunkSize),
+          ),
+        );
+      }
+      await destination.commit();
+      committed = true;
+      return Object.freeze({
+        strategy: "in-memory" as const,
+        provenance: migrated.provenance,
+      });
+    } catch (error) {
+      try {
+        if (!committed) await destination.abort(error);
+      } catch (cleanupError) {
+        throw new AggregateError(
+          [error, cleanupError],
+          "In-memory V4 migration failed and destination rollback also failed",
+        );
+      }
+      throw error;
+    } finally {
+      secureFill(migrated.binary);
+    }
+  }
+
   // ── DECRYPT (static) ──────────────────────────────────────────────────────
 
   /**
