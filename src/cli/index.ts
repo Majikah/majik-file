@@ -38,6 +38,9 @@ const require = createRequire(import.meta.url);
 const { version } = require("../../package.json") as { version: string };
 
 function parsePositiveInteger(value: string, label: string): number {
+  if (!/^\\d+$/.test(value)) {
+    throw new UsageError(`${label} must be a positive integer.`);
+  }
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < 1) {
     throw new UsageError(`${label} must be a positive safe integer.`);
@@ -45,11 +48,10 @@ function parsePositiveInteger(value: string, label: string): number {
   return parsed;
 }
 
-function parseCsv(value: string, previous: string[] = []): string[] {
-  return [
-    ...previous,
-    ...value.split(",").map((item) => item.trim()).filter(Boolean),
-  ];
+function parseConcurrency(value: string): number {
+  const parsed = parsePositiveInteger(value, "--concurrency");
+  if (parsed > 4) throw new UsageError("--concurrency must be between 1 and 4.");
+  return parsed;
 }
 
 function bool(options: RawOptions, name: string): boolean {
@@ -152,7 +154,7 @@ Exit codes: 0 success · 1 operation failure · 2 usage error · 130 cancelled.
     .option("--overwrite", "Allow replacing existing output files.")
     .option("--compress", "Compress the source stream with the MJKB V4 Zstandard profile.")
     .addOption(new Option("--concurrency <count>", "Parallel per-recipient outputs (1–4).")
-      .argParser((value: string) => parsePositiveInteger(value, "--concurrency"))
+      .argParser(parseConcurrency)
       .default(1))
     .option("--max-bytes <bytes>", "Reject input files larger than this many bytes.")
     .option("--json", "Emit machine-readable JSON.")
@@ -256,7 +258,8 @@ export async function runCli(argv: readonly string[] = process.argv): Promise<vo
       return;
     }
     if (error instanceof CommanderError) {
-      process.exitCode = error.exitCode;
+      process.exitCode =
+        error.code === "commander.version" ? 0 : 2;
       return;
     }
     throw error;
