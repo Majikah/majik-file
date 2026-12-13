@@ -1,13 +1,20 @@
 # Majik File
 
-[![npm](https://img.shields.io/npm/v/%40majikah/majik-file)](https://www.npmjs.com/package/@majikah/majik-file)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+[![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
+
+![npm](https://img.shields.io/npm/v/@majikah/majik-file) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-file) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-file)](https://badge.socket.dev/npm/package/@majikah/majik-file) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
+
+[![IANA MJKB](https://img.shields.io/badge/IANA-vnd.majikah.bundle-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.bundle)
 
 **Majik File** is a TypeScript library for creating, reading, migrating, and streaming versioned encrypted file containers in the Majik Binary Container format (MJKB).
 
 New files created with MajikFile.create() use **MJKB V4**: deterministic-CBOR metadata, ML-KEM-768 recipient key establishment, HKDF-SHA-256 key derivation, AES-256-GCM authenticated encryption, chunked records, and an authenticated final manifest. Existing MJKB V1–V3 files remain readable.
 
 The library is platform-neutral. It does not manage accounts, persist keys, upload files, or depend on a storage provider.
+
+[![Click here for the full API reference](https://img.shields.io/badge/Click_here_for_the_full_API_reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
+
+---
 
 ## Install
 
@@ -90,6 +97,31 @@ The older encryptReaderToWriter() and decryptReaderToWriter() functions are **MJ
 
 The TypeScript facade writes V4 by default and reads V1–V4. Rust V4 interoperability and independent cryptographic review have not been completed; this repository does not claim cross-language conformance or an external security audit. See the [security review](./docs/SECURITY_REVIEW.md) for remaining gates.
 
+## Contributing
+
+If you want to contribute or help extend support to more platforms or file formats, reach out via email. All contributions are welcome!
+
+---
+
 ## License
 
-Apache-2.0. See [LICENSE](./LICENSE).
+[Apache-2.0](LICENSE) — free for personal and commercial use.
+
+---
+
+## Author
+
+Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https://majikah.solutions/about)
+
+**Developer**: [Josef Elijah Fabian](https://github.com/jedlsf)
+**GitHub**: [https://github.com/Majikah](https://github.com/Majikah)
+**Project Repository**: [https://github.com/Majikah/majik-file](https://github.com/Majikah/majik-file)
+
+---
+
+## Contact
+
+- **Business Email**: [business@majikah.solutions](mailto:business@majikah.solutions)
+- **Official Website**: [https://www.thezelijah.world](https://www.thezelijah.world)
+- **Majikah Ecosystem**: [https://majikah.solutions](https://majikah.solutions)
+
