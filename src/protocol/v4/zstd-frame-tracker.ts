@@ -45,7 +45,7 @@ function readLittleEndian(bytes: Uint8Array, offset: number, length: number): bi
  */
 export class MjkbV4ZstdFrameTracker {
   private phase: FramePhase = "header-prefix";
-  private pending = new Uint8Array(0);
+  private pending: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
   private headerRestLength = 0;
   private bodyRemaining = 0;
   private lastBlock = false;
