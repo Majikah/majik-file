@@ -49,6 +49,8 @@ import {
   inspectMjkbWithProtocol,
 } from "./protocol/protocol-dispatcher.js";
 import type { MjkbInspectionResult } from "./protocol/protocol-dispatcher.js";
+import { parseMjkbWithProtocol } from "./protocol/protocol-dispatcher.js";
+import { MJKB_V4_FORMAT_VERSION } from "./core/crypto/transcripts/mjkb-v4.js";
 import type {
   MajikFileJSON,
   MajikFileCreateOptions,
@@ -216,6 +218,50 @@ export interface EncryptCoreInput {
 export interface MajikFileInspection extends MjkbInspectionResult {
   /** True when a structurally sized MJKS trailer is attached; the signature is not verified. */
   readonly signatureAttached: boolean;
+}
+
+/**
+ * Options for migrating one legacy V1 container into the current stable V3
+ * writer format. The source decrypting identity and destination encryption
+ * identity are separate so an authorized recipient can migrate ownership.
+ */
+export interface MajikFileV1MigrationOptions {
+  readonly sourceIdentity: MajikFileDecryptIdentity;
+  readonly targetIdentity: MajikFileEncryptionIdentity;
+  readonly userId: string;
+  readonly recipients?: MajikFileRecipient[];
+  /** Override source metadata; undefined preserves the V1 metadata value. */
+  readonly originalName?: string | null;
+  /** Override source metadata; undefined preserves the V1 metadata value. */
+  readonly mimeType?: string | null;
+  readonly bypassSizeLimit?: boolean;
+  readonly compressionLevel?: number;
+}
+
+/** Explicit provenance for the source artifact and the newly written V3 file. */
+export interface MajikFileMigrationProvenance {
+  readonly sourceVersion: 1;
+  readonly targetVersion: 3;
+  /** SHA-256 of the exact original artifact, including an optional MJKS trailer. */
+  readonly sourceArtifactSha256: string;
+  /** SHA-256 of the encrypted MJKB body without an optional MJKS trailer. */
+  readonly sourceContainerSha256: string;
+  readonly sourcePlaintextSha256: string;
+  readonly targetContainerSha256: string;
+  readonly sourceDecryption: "authenticated";
+  readonly sourceSignature: {
+    readonly attached: boolean;
+    /** Exact signature JSON bytes from the old trailer, retained as source evidence. */
+    readonly rawBytes: Uint8Array | null;
+    readonly parsed: MajikSignatureRecordV1 | null;
+    readonly verification: "not-verified";
+    readonly scope: "source-container-only";
+  };
+}
+
+export interface MajikFileV1MigrationResult {
+  readonly file: MajikFile;
+  readonly provenance: MajikFileMigrationProvenance;
 }
 
 export class MajikFile {
@@ -802,6 +848,112 @@ export class MajikFile {
       ...inspection,
       signatureAttached,
     });
+  }
+
+  /**
+   * Authenticate and migrate a V1 MJKB artifact into the stable V3 writer
+   * format. This method never mutates the source bytes and never treats an
+   * old MJKS signature as a signature over the new container.
+   *
+   * The source may be an authorized recipient's file; sourceIdentity is used
+   * only to decrypt, while targetIdentity and recipients define the new V3
+   * recipient set. Original V1 filename/MIME metadata are preserved unless
+   * explicitly overridden.
+   *
+   * The source signature trailer is retained verbatim in the returned
+   * provenance object, alongside its parsed representation when possible.
+   * It is marked source-container-only and not verified. The new file remains
+   * unsigned unless the caller signs it separately.
+   */
+  static async migrateV1ToV3(
+    source: Blob | Uint8Array | ArrayBuffer,
+    options: MajikFileV1MigrationOptions,
+  ): Promise<MajikFileV1MigrationResult> {
+    if (!options || typeof options !== "object") {
+      throw MajikFileError.invalidInput("V1 migration options are required");
+    }
+    if (!options.sourceIdentity) {
+      throw MajikFileError.invalidInput("sourceIdentity is required for V1 migration");
+    }
+    if (!options.targetIdentity) {
+      throw MajikFileError.invalidInput("targetIdentity is required for V1 migration");
+    }
+    MajikFileValidator.assertUserId(options.userId);
+
+    const sourceArtifact = await normaliseToUint8ArrayAsync(source);
+    const inspection = await MajikFile.inspect(sourceArtifact);
+    if (inspection.version !== 1) {
+      throw MajikFileError.invalidInput(
+        `migrateV1ToV3 only accepts MJKB V1 (received V${inspection.version})`,
+      );
+    }
+
+    const sourceContainer = MajikFile.stripMjksTrailer(sourceArtifact);
+    const parsed = parseMjkbWithProtocol(sourceContainer);
+    if (parsed.version !== 1) {
+      throw MajikFileError.formatError("V1 migration parser returned an unexpected protocol version");
+    }
+
+    let signatureRawBytes: Uint8Array | null = null;
+    if (inspection.signatureAttached) {
+      const lengthOffset = sourceArtifact.byteLength - MJKS_OVERHEAD;
+      const signatureLength = new DataView(
+        sourceArtifact.buffer,
+        sourceArtifact.byteOffset + lengthOffset,
+        4,
+      ).getUint32(0, false);
+      const signatureStart = lengthOffset - signatureLength;
+      signatureRawBytes = sourceArtifact.slice(signatureStart, lengthOffset);
+    }
+    const parsedSourceSignature = inspection.signatureAttached
+      ? MajikFile.extractMjksSignature(sourceArtifact)
+      : null;
+
+    // No output is created until this version-specific AEAD decryption and
+    // legacy decompression have completed successfully.
+    const plaintext = await MajikFile.decrypt(
+      sourceContainer,
+      options.sourceIdentity,
+    );
+    try {
+      const file = await MajikFile.create({
+        data: plaintext,
+        userId: options.userId,
+        identity: options.targetIdentity,
+        recipients: options.recipients ?? [],
+        originalName:
+          options.originalName === undefined
+            ? inspection.file.name
+            : options.originalName,
+        mimeType:
+          options.mimeType === undefined
+            ? inspection.file.mimeType
+            : options.mimeType,
+        bypassSizeLimit: options.bypassSizeLimit ?? false,
+        compressionLevel: options.compressionLevel,
+      });
+
+      const provenance: MajikFileMigrationProvenance = Object.freeze({
+        sourceVersion: 1 as const,
+        targetVersion: 3 as const,
+        sourceArtifactSha256: sha256Hex(sourceArtifact),
+        sourceContainerSha256: sha256Hex(sourceContainer),
+        sourcePlaintextSha256: sha256Hex(plaintext),
+        targetContainerSha256: sha256Hex(file.toBinaryBytes()),
+        sourceDecryption: "authenticated" as const,
+        sourceSignature: Object.freeze({
+          attached: inspection.signatureAttached,
+          rawBytes: signatureRawBytes,
+          parsed: parsedSourceSignature,
+          verification: "not-verified" as const,
+          scope: "source-container-only" as const,
+        }),
+      });
+
+      return Object.freeze({ file, provenance });
+    } finally {
+      secureFill(plaintext);
+    }
   }
 
   // ── DECRYPT (static) ──────────────────────────────────────────────────────
@@ -1399,10 +1551,10 @@ export class MajikFile {
   }
 
   /**
-   * Fully validate a .mjkb binary beyond the quick magic-byte check.
-   * Version-agnostic on payload shape — accepts either v1 (`c`) or v2
-   * (`z`) payloads, as long as the single/group crypto material is present.
-   * Does NOT attempt decryption.
+   * Structurally validate a .mjkb binary beyond the quick magic-byte check.
+   * V1–V3 use their JSON payload validators; V4 uses the fixed-header and
+   * deterministic-CBOR inspection parser. This does NOT authenticate or
+   * decrypt encrypted content.
    */
   static isValidMJKB(data: Uint8Array | ArrayBuffer): boolean {
     try {
@@ -1418,6 +1570,17 @@ export class MajikFile {
       }
 
       const version = bytes[4];
+      if (version === MJKB_V4_FORMAT_VERSION) {
+        try {
+          // V4 uses a fixed header and deterministic CBOR, not the legacy
+          // JSON payload layout validated below. This is structural validation
+          // only; the explicit V4 decryptor authenticates records and manifest.
+          inspectMjkbWithProtocol(MajikFile.stripMjksTrailer(bytes));
+          return true;
+        } catch {
+          return false;
+        }
+      }
       if (!(MJKB_SUPPORTED_VERSIONS as readonly number[]).includes(version)) {
         return false;
       }

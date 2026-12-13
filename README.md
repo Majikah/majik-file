@@ -136,6 +136,41 @@ mandatory; incomplete, reordered, altered, or trailing data is rejected.
 - **V2** remains readable and can still be written explicitly through
   `MajikFile.createV2()`. Its body is one whole-buffer AES-GCM ciphertext.
 
+- **V3** is the stable TypeScript writer today. It uses chunked AES-GCM records
+  and an authenticated final manifest.
+- **V4** has an explicit deterministic-CBOR shared/per-recipient container
+  reader and writer. V4 writing is not yet the default for `MajikFile.create()`.
+
+### Cumulative predecessor compatibility
+
+Every successor generation keeps the readers for all predecessor formats:
+V2 reads V1/V2, V3 reads V1/V2/V3, and V4 reads V1/V2/V3/V4. The repository's
+runtime compatibility matrix generates V1/V2/V3/V4 mock containers from the
+existing version-specific builders and writers, then checks inspection,
+structural validation, and authenticated decryption. These are generated
+protocol vectors, not frozen historical files from released applications.
+
+Use `MajikFile.inspect()` to inspect metadata across V1–V4 without a private
+key. `MajikFile.decrypt()` currently decrypts V1–V3. V4 authenticated content
+decryption remains explicit through the `MJKBV4` container APIs and writes
+to a transactional staging sink.
+
+### V1 migration
+
+`MajikFile.migrateV1ToV3(source, options)` authenticates/decrypts one V1
+container before writing a new V3 container. The source decrypting identity
+and destination encryption identity are separate, so a recipient may migrate
+a file into a new owner/recipient set. The returned provenance includes SHA-256
+hashes of the exact source artifact, source MJKB body, plaintext, and new
+container.
+
+When a V1 source has an MJKS trailer, the migration result retains the exact
+signature JSON bytes and the parsed record when possible. That evidence is
+explicitly marked `not-verified` and `source-container-only`; it is never
+attached to or represented as a signature over the new V3 ciphertext. The new
+file is unsigned until separately signed by the caller.
+
+
 ---
 
 ## Streaming API
