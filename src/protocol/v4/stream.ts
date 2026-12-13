@@ -207,7 +207,7 @@ function createSourceIterator(source: MjkbV4ByteSource): AsyncIterator<Uint8Arra
 
 class AsyncByteReader {
   private readonly iterator: AsyncIterator<Uint8Array>;
-  private current = new Uint8Array(0);
+  private current: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
   private offset = 0;
   private done = false;
   private closed = false;
@@ -502,7 +502,7 @@ export async function encryptMjkbV4ContainerStream(
       schemaVersion: 1,
       dataChunkCount,
       originalSize: originalBytes,
-      transformedStreamSize,
+      transformedStreamSize: transformedStreamBytes,
       contentDigest: digest,
     });
     const manifestCiphertextLength = manifestBytes.byteLength + encryption.sizes.tag;
