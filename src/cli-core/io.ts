@@ -1,8 +1,10 @@
 /**
  * Bounded Node.js filesystem helpers and transactional output staging.
  *
- * Secret-bearing output is created with owner-only permissions. Existing
- * destinations are never replaced unless --overwrite is explicitly passed.
+ * Secret-bearing output uses owner-only POSIX mode bits (0600 for files and
+ * 0700 for directories) where supported. On Windows, Node.js does not apply
+ * POSIX permission bits; access is governed by inherited filesystem ACLs.
+ * Existing destinations are never replaced unless --overwrite is explicitly passed.
  */
 import { randomUUID } from "node:crypto";
 import {
