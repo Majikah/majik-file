@@ -11,7 +11,7 @@ export const MJKB_V4_HEADER_BYTES = 21;
 export const MJKB_V4_NONCE_BYTES = 12;
 export const MJKB_V4_CONTAINER_ID_BYTES = 16;
 export const MJKB_V4_SHA256_BYTES = 32;
-export const MJKB_V4_MAX_PAYLOAD_BYTES = 4_194_304;
+const MAX_V4_TRANSCRIPT_PAYLOAD_BYTES = 4_194_304;
 export const MJKB_V4_MAX_RECORD_COUNTER = 0xffff_ffffn;
 export const MJKB_V4_MAX_DATA_CIPHERTEXT_BYTES = 1_048_576 + 16;
 export const MJKB_V4_MIN_CIPHERTEXT_BYTES = 17;
@@ -357,7 +357,7 @@ export function computeMjkbV4MetadataDigest(
   }
   if (
     payloadBytes.byteLength < 1 ||
-    payloadBytes.byteLength > MJKB_V4_MAX_PAYLOAD_BYTES
+    payloadBytes.byteLength > MAX_V4_TRANSCRIPT_PAYLOAD_BYTES
   ) {
     failInvalid("CBOR payload length is outside the MJKB V4 protocol bounds");
   }
