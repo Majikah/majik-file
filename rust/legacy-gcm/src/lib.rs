@@ -293,8 +293,15 @@ pub struct Decryptor {
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl Decryptor {
     #[wasm_bindgen::prelude::wasm_bindgen(constructor)]
-    pub fn new(key: &[u8], nonce: &[u8]) -> Result<Decryptor, wasm_bindgen::JsValue> {
-        Aes256GcmStreamDecryptor::new(key, nonce)
+    pub fn new(key: &mut [u8], nonce: &mut [u8]) -> Result<Decryptor, wasm_bindgen::JsValue> {
+        // wasm-bindgen copies JS byte arrays into linear memory for borrowed
+        // slice parameters. Clear those copied inputs before the wrapper frees
+        // their allocations, including on key/nonce validation errors.
+        let result = Aes256GcmStreamDecryptor::new(key, nonce);
+        key.zeroize();
+        nonce.zeroize();
+
+        result
             .map(|inner| Self { inner })
             .map_err(|message| wasm_bindgen::JsValue::from_str(&message))
     }
@@ -416,6 +423,13 @@ mod tests {
     fn rejects_invalid_lengths_and_reuse_after_finalization() {
         assert!(Aes256GcmStreamDecryptor::new(&[0u8; 31], &[0u8; 12]).is_err());
         assert!(Aes256GcmStreamDecryptor::new(&[0u8; 32], &[0u8; 11]).is_err());
+
+        let mut wasm_key = [0x91u8; 32];
+        let mut wasm_nonce = [0x27u8; 12];
+        let wasm_decryptor = Decryptor::new(&mut wasm_key, &mut wasm_nonce).unwrap();
+        assert!(wasm_key.iter().all(|byte| *byte == 0));
+        assert!(wasm_nonce.iter().all(|byte| *byte == 0));
+        drop(wasm_decryptor);
 
         let key = [0x33; 32];
         let nonce = [0x27; 12];

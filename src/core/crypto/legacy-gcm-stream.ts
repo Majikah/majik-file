@@ -49,7 +49,18 @@ export async function* decryptLegacyAesGcmBlob(
   }
 
   await ensureInitialized();
-  const decryptor = new Decryptor(key, nonce);
+  // Pass disposable copies because the WASM constructor wipes its copied
+  // slice arguments before returning. This does not consume the reusable key
+  // needed by the second migration pass.
+  const keyCopy = key.slice();
+  const nonceCopy = nonce.slice();
+  let decryptor: Decryptor;
+  try {
+    decryptor = new Decryptor(keyCopy, nonceCopy);
+  } finally {
+    keyCopy.fill(0);
+    nonceCopy.fill(0);
+  }
   const reader = ciphertextAndTag.stream().getReader();
   let sourceDone = false;
 
