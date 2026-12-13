@@ -262,6 +262,12 @@ export interface MajikFileMigrationProvenance {
   readonly sourcePlaintextSha256: string;
   readonly targetContainerSha256: string;
   readonly sourceDecryption: "authenticated";
+  /**
+   * Whether the clear source metadata is bound by the source version's AEAD.
+   * V1/V2 use no GCM AAD, so their JSON metadata remains unauthenticated even
+   * when the ciphertext/tag authenticates successfully.
+   */
+  readonly sourceMetadataIntegrity: "bound-to-source-aead" | "not-bound-to-source-aead";
   readonly sourceSignature: {
     readonly attached: boolean;
     /** Exact signature JSON bytes from the old trailer, retained as source evidence. */
@@ -995,6 +1001,8 @@ export class MajikFile {
         sourcePlaintextSha256: sha256Hex(plaintext),
         targetContainerSha256: sha256Hex(targetBinary),
         sourceDecryption: "authenticated" as const,
+        sourceMetadataIntegrity:
+          sourceVersion === 3 ? "bound-to-source-aead" as const : "not-bound-to-source-aead" as const,
         sourceSignature: Object.freeze({
           attached: inspection.signatureAttached,
           rawBytes: signatureRawBytes,

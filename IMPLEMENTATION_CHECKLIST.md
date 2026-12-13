@@ -259,7 +259,7 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Preserve source artifact, source container, plaintext, and target V4 container SHA-256 hashes (PR #17).
 - [x] Preserve exact old MJKS signature bytes and parsed evidence as source-only, unverified provenance; never attach it to the V4 target (PR #17).
 - [x] Add transactional adaptive Blob-to-storage V3 streaming migration directly into V4, with replayable memory-pressure fallback and verify-before-commit semantics (PR #18).
-- [x] Implement and automate bounded V1/V2 two-pass streaming migration (PR #19): Rust AES-256 block cipher, fixed-loop/masked GHASH, constant-time final-tag comparison, built-in Zstandard streaming, exact two-pass plaintext size/digest comparison, transactional V4 rollback, and WASM key/nonce input-copy zeroization. Node 22/24 Rust, typecheck, lint, integration, and build checks; CodeQL JavaScript/TypeScript + Actions; and Socket checks passed on `8646d430`.
+- [x] Implement and automate bounded V1/V2 two-pass streaming migration (PR #19): Rust AES-256 block cipher, original single-message authentication boundary, transactional V4 rollback, and WASM key/nonce input-copy zeroization.
 - [ ] Independently review the new Rust/WASM AES-GCM/GHASH implementation and provisional-plaintext lifecycle; automated tests and dependency selection are not an independent audit.
 
 - [ ] Add optional re-signing of migrated containers.
@@ -270,6 +270,16 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Add V2 Majik Signature adapter and explicit async verification design.
 - [x] Document read-only inspection and its unauthenticated boundary (PR #16).
 - [x] Document the runtime compatibility matrix and automatic V1/V2/V3-to-V4 migration semantics (PR #17).
+
+### PR #20 — legacy streaming migration security hardening
+
+- Replace the hand-written GHASH field multiplication with RustCrypto GHASH 0.6.0; its `zeroize` feature forwards to the underlying POLYVAL state.
+- Keep the stream framing/tag-retention logic explicit and preserve one whole-message GCM authentication boundary for V1/V2.
+- Add AES-256-GCM fixed known-answer coverage and deterministic randomized differential tests against the separate AES-GCM 0.10.3 one-shot implementation across arbitrary chunk boundaries.
+- Add a libFuzzer target for arbitrary message bytes, chunk schedules, and ciphertext/tag mutations, with scheduled and PR-triggered CI execution.
+- Add `sourceMetadataIntegrity` to migration provenance. V1/V2 report `not-bound-to-source-aead` because their legacy JSON payload is not passed as GCM AAD; V3 reports `bound-to-source-aead` because its payload hash is included in authenticated stream transcripts.
+- Test that editing a V2 filename without changing the ciphertext/tag still authenticates the body, and that provenance explicitly reports metadata as unbound. Test V3 provenance reports metadata as AEAD-bound.
+- Keep external independent cryptographic review and provenance-backed historical V1/V2 fixtures as release gates.
 
 ### PR #19 — two-pass V1/V2 streaming migration
 
@@ -416,4 +426,5 @@ Copy this into every implementation PR and update it before merge:
 | [PR #16](https://github.com/Majikah/majik-file/pull/16) | 2026-12-13 | Read-only version-neutral MJKB V1–V4 inspection and `MajikFile.inspect()` with optional MJKS trailer detection | Merged — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
 | [PR #17](https://github.com/Majikah/majik-file/pull/17) | 2026-12-13 | Automatic authenticated V1/V2/V3-to-V4 migration, source-only MJKS provenance, V4 structural validation, and cumulative runtime-generated predecessor compatibility matrix | Merged |
 | [PR #18](https://github.com/Majikah/majik-file/pull/18) | 2026-12-13 | Adaptive transactional Blob migration with V3 streaming, narrowly classified memory-pressure fallback, source provenance, and verify-before-commit semantics | Merged |
-| [PR #19](https://github.com/Majikah/majik-file/pull/19) | 2026-12-13 | Rust/WASM streaming AES-256-GCM legacy decryptor, key-copy zeroization, and two-pass transactional V1/V2-to-V4 streaming migration | Ready for review — Node 22/24 Rust tests, typecheck, lint, integration tests and build; CodeQL JavaScript/TypeScript + Actions; Socket checks passed on `8646d430` |
+| [PR #19](https://github.com/Majikah/majik-file/pull/19) | 2026-12-13 | Rust/WASM streaming AES-256-GCM legacy decryptor, key-copy zeroization, and two-pass transactional V1/V2-to-V4 streaming migration | Merged — Node 22/24 Rust tests, typecheck, lint, integration tests and build; CodeQL JavaScript/TypeScript + Actions; Socket checks passed on `8646d430` |
+| [PR #20](https://github.com/Majikah/majik-file/pull/20) | 2026-12-13 | RustCrypto GHASH replacement, GCM KAT/differential tests, streaming fuzz harness, and explicit legacy metadata-integrity provenance | Validation pending |

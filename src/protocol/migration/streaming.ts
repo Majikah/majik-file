@@ -59,6 +59,7 @@ export interface MajikFileMigrationProvenance {
   readonly sourcePlaintextSha256: string;
   readonly targetContainerSha256: string;
   readonly sourceDecryption: "authenticated";
+  readonly sourceMetadataIntegrity: "bound-to-source-aead" | "not-bound-to-source-aead";
   readonly sourceSignature: {
     readonly attached: boolean;
     readonly rawBytes: Uint8Array | null;
@@ -649,6 +650,7 @@ export async function migrateV1V2BlobToV4Stream(
       sourcePlaintextSha256,
       targetContainerSha256,
       sourceDecryption: "authenticated" as const,
+      sourceMetadataIntegrity: "not-bound-to-source-aead" as const,
       sourceSignature: Object.freeze({
         attached: prepared.signatureAttached,
         rawBytes: prepared.signatureRawBytes?.slice() ?? null,
@@ -852,6 +854,7 @@ export async function migrateV3BlobToV4Stream(
       sourcePlaintextSha256: decryptedResult.value.fileHash,
       targetContainerSha256,
       sourceDecryption: "authenticated" as const,
+      sourceMetadataIntegrity: "bound-to-source-aead" as const,
       sourceSignature: Object.freeze({
         attached: prepared.signatureAttached,
         rawBytes: prepared.signatureRawBytes?.slice() ?? null,

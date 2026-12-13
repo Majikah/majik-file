@@ -195,16 +195,28 @@ into the V4 encryptor. The second pass must authenticate and match the first
 pass's size and digest before the destination can commit.
 
 The V1/V2 AES-GCM implementation is a small Rust/WASM module built around
-RustCrypto's AES block cipher and a fixed-loop, masked GHASH implementation.
-It keeps the final 16-byte tag, compares tags
-in constant time, zeroizes the WASM key/nonce input copies during construction,
-and zeroizes its cryptographic state on drop. Chunks emitted before tag
+RustCrypto's AES block cipher and GHASH implementation. It retains the final
+16-byte tag, compares tags in constant time, zeroizes copied WASM key/nonce
+inputs during construction, and zeroizes the AES/GHASH state on drop. GHASH
+uses RustCrypto's optimized constant-time backends rather than a handwritten
+field-multiplication loop. Chunks emitted before tag
 verification are **provisional plaintext**, not authenticated output. They
 must remain inside the migration pipeline; the destination is unpublished and
 is aborted if the tag, decompressor, digest, or V4 writer fails. V1/V2
 streaming supports the built-in Zstandard codec and uncompressed payloads.
 The Zstandard frame window is bounded (128 MiB maximum, with a lower
 `maxZstdWindowBytes` override), and plaintext/transformed byte limits apply.
+
+**Legacy metadata trust boundary:** V1/V2 AES-GCM was written without
+additional authenticated data (AAD). The GCM tag authenticates the encrypted
+body, not the clear JSON payload. Fields such as filename, MIME type,
+compression flags/algorithm, and recipient metadata must therefore be treated
+as untrusted source metadata, even when ciphertext decryption succeeds.
+Migration provenance reports
+`sourceMetadataIntegrity: "not-bound-to-source-aead"` for V1/V2. V3 hashes
+its payload into the authenticated record/manifest AAD and reports
+`"bound-to-source-aead"`. This distinction does not verify an attached MJKS
+signature.
 
 Smaller files still use the existing in-memory migration path first; narrowly
 classified, recoverable allocation errors retry from the original replayable

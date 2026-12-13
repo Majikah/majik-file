@@ -6,11 +6,13 @@ This directory is reserved for frozen binary compatibility fixtures.
 
 As of 2026-12-13, **no provenance-backed historical MJKB binary fixture has been checked into this directory**.
 
-The test suite now generates runtime protocol vectors for V1, V2, V3, and V4 using the version-specific builders and writers already present in the repository. These vectors exercise the cumulative reader compatibility matrix, structural inspection, authenticated decryption, and owner/recipient access, but they are not frozen historical artifacts.
+The repository does not currently contain archived V1/V2 binaries from released applications or SDKs. The current V1/V2 migration suite therefore continues to generate protocol vectors at test runtime with the version-specific builders and writers already present in the repository. These are synthetic compatibility vectors, not frozen production artifacts.
 
-The V1 builder uses the documented legacy wire layout with real cryptographic operations; V2 and V3 use the library's explicit compatibility/current writers; V4 uses the explicit shared-container writer. Never describe these runtime vectors as archived files from a released application or SDK.
+The Rust AES-256-GCM stream tests additionally include a fixed algorithm-level known-answer vector with a zero key, zero 96-bit nonce, and 16-byte zero plaintext. It is a primitive test vector, not an MJKB container fixture and not evidence of historical format compatibility.
 
-## Required corpus
+Never describe runtime-generated vectors or primitive-level KATs as archived files from a released application or SDK.
+
+## Required historical corpus
 
 | Fixture ID | Format | Mode | Status |
 |---|---|---|---|

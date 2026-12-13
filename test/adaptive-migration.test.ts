@@ -163,6 +163,7 @@ describe("adaptive V3-to-V4 migration", () => {
       sourceContainerSha256: sha256Hex(v3Binary),
       sourcePlaintextSha256: sha256Hex(PLAINTEXT),
       sourceDecryption: "authenticated",
+      sourceMetadataIntegrity: "bound-to-source-aead",
     });
     expect(destination.state().committed).toBe(true);
     expect(destination.state().aborted).toBe(false);

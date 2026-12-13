@@ -1,0 +1,22 @@
+[package]
+name = "majik-legacy-gcm-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+aes-gcm = "=0.10.3"
+libfuzzer-sys = "0.4.10"
+majik-legacy-gcm-stream = { path = ".." }
+
+[[bin]]
+name = "legacy_gcm_stream"
+path = "fuzz_targets/legacy_gcm_stream.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
