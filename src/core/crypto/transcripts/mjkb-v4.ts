@@ -420,8 +420,8 @@ export function buildMjkbV4ChunkAad(
   }
   const indexBytes = encodeU64(chunkIndex, "chunk index");
   const index = decodeU64(indexBytes);
-  if (index > MJKB_V4_MAX_RECORD_COUNTER) {
-    failInvalid("Chunk index exceeds the MJKB V4 record counter maximum");
+  if (index >= MJKB_V4_MAX_RECORD_COUNTER) {
+    failInvalid("Chunk index must be below the reserved final-manifest counter");
   }
   return concatBytes(
     domainPrefix(DOMAIN.CHUNK_AAD),

@@ -162,6 +162,13 @@ describe("MJKB V4 cryptographic transcript bytes", () => {
     expect(() =>
       buildMjkbV4ManifestAad(new Uint8Array(32), 0, 4_113),
     ).toThrow(/ciphertext length/);
+    expect(() =>
+      buildMjkbV4ChunkAad(
+        new Uint8Array(32),
+        MJKB_V4_MAX_RECORD_COUNTER,
+        17,
+      ),
+    ).toThrow(/reserved final-manifest counter/);
     const { header, payload } = expectedHeaderAndDigest();
     header[20] = 4;
     expect(() => computeMjkbV4MetadataDigest(header, payload)).toThrow(
