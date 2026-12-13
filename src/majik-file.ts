@@ -64,12 +64,20 @@ import {
   prepareMjkbBlob,
 } from "./protocol/migration/streaming.js";
 import type { MajikFileV4MigrationSink } from "./protocol/migration/streaming.js";
+import {
+  normalizeMajikFileDecryptionIdentity,
+  normalizeMajikFileEncryptionIdentity,
+  normalizeMajikFileRecipient,
+} from "./utils/identity.js";
 import type {
   MajikFileJSON,
   MajikFileCreateOptions,
   MajikFileEncryptionIdentity,
+  MajikFileEncryptionIdentityInput,
   MajikFileIdentity,
   MajikFileRecipient,
+  MajikFileRecipientInput,
+  MajikFileDecryptionIdentity,
   MajikFileGroupKey,
   MjkbPayload,
   AnyMjkbPayload,
@@ -198,8 +206,8 @@ export interface MajikFileInspection extends MjkbInspectionResult {
  */
 export interface MajikFileV4MigrationOptions {
   readonly sourceIdentity: MajikFileDecryptIdentity;
-  readonly targetIdentity: MajikFileEncryptionIdentity;
-  readonly recipients?: MajikFileRecipient[];
+  readonly targetIdentity: MajikFileEncryptionIdentityInput;
+  readonly recipients?: MajikFileRecipientInput[];
   /** Override source metadata; undefined preserves the source value. */
   readonly originalName?: string | null;
   /** Override source metadata; undefined preserves the source value. */
@@ -828,14 +836,17 @@ export class MajikFile {
     MajikFileValidator.assertUserId(userId);
     if (!identity) throw MajikFileError.invalidInput("identity is required");
 
+    const encryptionIdentity = normalizeMajikFileEncryptionIdentity(identity);
+    const normalizedRecipients = recipients.map(normalizeMajikFileRecipient);
+
     const mimeType =
       rawMimeType ??
       (originalName ? inferMimeTypeFromFilename(originalName) : null);
 
     const core = await MajikFile._encryptCore({
       data,
-      identity,
-      recipients,
+      identity: encryptionIdentity,
+      recipients: normalizedRecipients,
       originalName,
       mimeType,
       bypassSizeLimit,
@@ -916,25 +927,11 @@ export class MajikFile {
       throw MajikFileError.invalidInput("identity is required for decryption");
     }
 
-    let fingerprint: MajikKeyFingerprint;
-    let mlKemSecretKey: Uint8Array | undefined;
-
-    if (MajikFile._isMajikKey(input)) {
-      if (input.isLocked || !input.mlKemSecretKey) {
-        throw new MajikKeyError("Key is locked", "MajikKey");
-      }
-      fingerprint = input.fingerprint;
-      mlKemSecretKey = input.mlKemSecretKey;
-    } else {
-      fingerprint = input.fingerprint;
-      mlKemSecretKey = input.mlKemSecretKey;
-    }
-
-    MajikFileValidator.assertMlKemSecretKey(
-      mlKemSecretKey,
-      "identity.mlKemSecretKey",
-    );
-    return { fingerprint, mlKemSecretKey: mlKemSecretKey! };
+    const normalized = normalizeMajikFileDecryptionIdentity(input);
+    return {
+      fingerprint: normalized.fingerprint,
+      mlKemSecretKey: normalized.mlKemSecretKey,
+    };
   }
 
   /**
@@ -1018,6 +1015,10 @@ export class MajikFile {
       throw MajikFileError.invalidInput("targetIdentity is required for migration");
     }
 
+    const sourceIdentity = normalizeMajikFileDecryptionIdentity(options.sourceIdentity);
+    const targetIdentity = normalizeMajikFileEncryptionIdentity(options.targetIdentity);
+    const recipients = (options.recipients ?? []).map(normalizeMajikFileRecipient);
+
     const sourceArtifact = await normaliseToUint8ArrayAsync(source);
     const inspection = await MajikFile.inspect(sourceArtifact);
     if (inspection.version === MJKB_V4_FORMAT_VERSION) {
@@ -1047,7 +1048,7 @@ export class MajikFile {
     // and decompression must finish before any destination writer is created.
     const plaintext = await MajikFile.decrypt(
       sourceContainer,
-      options.sourceIdentity,
+      sourceIdentity,
     );
 
     try {
@@ -1066,8 +1067,8 @@ export class MajikFile {
         plaintext,
         destination,
         {
-          owner: options.targetIdentity,
-          recipients: options.recipients ?? [],
+          owner: targetIdentity,
+          recipients,
           file: {
             name: originalName,
             mimeType,
@@ -1167,9 +1168,16 @@ export class MajikFile {
       );
     }
 
+    const normalizedOptions = {
+      ...options,
+      sourceIdentity: normalizeMajikFileDecryptionIdentity(options.sourceIdentity),
+      targetIdentity: normalizeMajikFileEncryptionIdentity(options.targetIdentity),
+      recipients: (options.recipients ?? []).map(normalizeMajikFileRecipient),
+    };
+
     const prepared = await prepareMjkbBlob(
       source,
-      options.maxSignatureBytes ?? 1024 * 1024,
+      normalizedOptions.maxSignatureBytes ?? 1024 * 1024,
     );
     if (prepared.inspection.version === MJKB_V4_FORMAT_VERSION) {
       throw MajikFileError.invalidInput(
@@ -1179,9 +1187,9 @@ export class MajikFile {
     const sourceVersion = prepared.inspection.version;
 
     const streamingOptions = {
-      sourceIdentity: MajikFile._resolveDecryptIdentity(options.sourceIdentity),
-      targetIdentity: options.targetIdentity,
-      recipients: options.recipients,
+      sourceIdentity: MajikFile._resolveDecryptIdentity(normalizedOptions.sourceIdentity),
+      targetIdentity: normalizedOptions.targetIdentity,
+      recipients: normalizedOptions.recipients,
       originalName: options.originalName,
       mimeType: options.mimeType,
       compressionApplied: options.compressionApplied,
@@ -1217,7 +1225,7 @@ export class MajikFile {
 
     let migrated: MajikFileV4MigrationResult;
     try {
-      migrated = await MajikFile.migrateToV4(source, options);
+      migrated = await MajikFile.migrateToV4(source, normalizedOptions);
     } catch (error) {
       if (isRecoverableMemoryPressure(error)) {
         const fallback = sourceVersion === 3
@@ -1286,34 +1294,7 @@ export class MajikFile {
   private static _resolveV4DecryptIdentity(
     input: MajikFileDecryptIdentity,
   ): MjkbV4DecryptIdentity {
-    const resolved = MajikFile._resolveDecryptIdentity(input);
-    let publicKey: string | undefined;
-    let mlKemPublicKey: Uint8Array | undefined;
-
-    if (MajikFile._isMajikKey(input)) {
-      publicKey = input.publicKeyBase64;
-      mlKemPublicKey = input.mlKemPublicKey;
-    } else {
-      const candidate = input as Partial<MajikFileIdentity>;
-      publicKey = candidate.publicKey;
-      mlKemPublicKey = candidate.mlKemPublicKey;
-    }
-
-    if (publicKey !== undefined && (typeof publicKey !== "string" || publicKey.trim().length === 0)) {
-      throw MajikFileError.invalidInput("identity.publicKey must be non-empty text when supplied for V4 decryption");
-    }
-    if (mlKemPublicKey !== undefined) {
-      MajikFileValidator.assertMlKemPublicKey(
-        mlKemPublicKey,
-        "identity.mlKemPublicKey",
-      );
-    }
-
-    return {
-      ...resolved,
-      ...(publicKey === undefined ? {} : { publicKey }),
-      ...(mlKemPublicKey === undefined ? {} : { mlKemPublicKey }),
-    };
+    return normalizeMajikFileDecryptionIdentity(input);
   }
 
   /** Decrypt one V4 container into a quarantined in-memory staging sink. */
