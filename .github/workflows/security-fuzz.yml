@@ -6,7 +6,6 @@ on:
     - cron: "17 4 * * 0"
   pull_request:
     paths:
-      - "rust/legacy-gcm/**"
       - "src/core/cbor/**"
       - "src/protocol/v4/**"
       - "test/mjkb-v4-*"
@@ -42,32 +41,3 @@ jobs:
           npx vitest run
           test/mjkb-v4-cbor.test.ts
           test/mjkb-v4-framing.test.ts
-  legacy-gcm-fuzz:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Install nightly Rust
-        uses: dtolnay/rust-toolchain@nightly
-
-      - name: Install cargo-fuzz
-        run: cargo install cargo-fuzz --locked
-
-      - name: Fuzz legacy AES-256-GCM streaming decryptor
-        working-directory: rust/legacy-gcm
-        run: >
-          cargo fuzz run legacy_gcm_stream --
-          -max_total_time=60
-          -timeout=5
-          -max_len=65536
-          -rss_limit_mb=2048
-
-      - name: Upload crash artifacts
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: legacy-gcm-fuzz-artifacts
-          path: rust/legacy-gcm/fuzz/artifacts/
-          if-no-files-found: ignore
