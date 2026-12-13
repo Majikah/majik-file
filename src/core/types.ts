@@ -88,14 +88,35 @@ export interface MajikFileRecipient {
 }
 
 /**
- * Union accepted by every decrypt-related method on MajikFile (decrypt(),
- * decryptWithMetadata(), decryptBinary(), decryptHydrate(), verifyBinary(),
- * batchDecrypt()). Callers may pass either a full (unlocked) MajikKey
- * instance, or the bare minimal identity shape.
+ * Public encryption input accepted by create() and V4 migration targets.
+ * A MajikKey can be locked because encryption needs only its public ML-KEM key.
+ */
+export type MajikFileEncryptionIdentityInput =
+  | MajikKey
+  | MajikFileEncryptionIdentity;
+
+/** Inputs accepted where an additional public recipient is expected. */
+export type MajikFileRecipientInput = MajikKey | MajikFileRecipient;
+
+/**
+ * Decryption identity fields. Public identity fields are optional to preserve
+ * the legacy fingerprint + ML-KEM secret-key form; supplying them also enables
+ * V4 recipient metadata binding checks.
+ */
+export interface MajikFileDecryptionIdentity {
+  fingerprint: MajikKeyFingerprint;
+  mlKemSecretKey: Uint8Array;
+  publicKey?: MajikKeyAddress;
+  mlKemPublicKey?: MLKEM768RawPublicKey;
+}
+
+/**
+ * Union accepted by decrypt-related APIs. A MajikKey must be unlocked.
+ * Plain identity objects may use the legacy minimal two-field shape.
  */
 export type MajikFileDecryptIdentity =
   | MajikKey
-  | Pick<MajikFileIdentity, "fingerprint" | "mlKemSecretKey">;
+  | MajikFileDecryptionIdentity;
 
 // ─── Per-recipient key entry (group .mjkb) ──────────────────────────────────
 
@@ -289,12 +310,12 @@ export interface MajikFileCreateOptions {
    * Identity of the file owner. For single-recipient files this is the
    * only recipient (self-encryption); for group files this is the sender.
    */
-  identity: MajikFileEncryptionIdentity;
+  identity: MajikFileEncryptionIdentityInput;
   /**
    * Additional recipients beyond the owner. When provided (length ≥ 1),
    * a group .mjkb is produced. When omitted/empty, single-recipient.
    */
-  recipients?: MajikFileRecipient[];
+  recipients?: MajikFileRecipientInput[];
   originalName?: string;
   mimeType?: string;
   /** Pre-computed UUID for the record. If omitted, a new UUID is generated. */
