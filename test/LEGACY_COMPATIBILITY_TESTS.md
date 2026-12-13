@@ -19,16 +19,16 @@ The matrix tests the cumulative compatibility contract against the version-speci
 
 - V1 single/group: `test/helpers/legacy-mjkb.ts` writes the documented V1 JSON layout and performs real ML-KEM/AES-GCM/Zstandard operations, including the historical V1 group-key recovery construction.
 - V2 single/group: `MajikFile.createV2()` generates the whole-buffer compatibility format.
-- V3 single/group: `MajikFile.create()` generates the current stable streaming format.
-- V4 single/shared-group: `encryptMjkbV4SharedContainer()` creates deterministic-CBOR metadata and an authenticated record/manifest stream with the owner as a recipient.
+- V3 single/group: `MajikFile.createV3()` generates the explicit V3 compatibility format.
+- V4 single/shared-group: `MajikFile.create()` generates deterministic-CBOR metadata and an authenticated record/manifest stream with the owner as a recipient; low-level stream APIs remain available for storage adapters.
 
 ## What each test proves
 
 - `MajikFile.inspect()` identifies V1–V4 metadata without a private key.
 - `MajikFile.isValidMJKB()` performs structural validation for V1–V4.
-- V1–V3 pass through the declared-version parser and `MajikFile.decrypt()`, which authenticates and decrypts with the matching legacy/version-specific handler.
-- V4 uses `MajikFile.inspect()` for metadata and `decryptMjkbV4SharedContainer()` for authenticated decryption into a transactional staging sink. V4 is intentionally not routed through the legacy `MajikFile.decrypt()` facade yet.
-- The current reader decrypts V1/V2/V3/V4 group containers for the owner and named recipient.
+- V1–V3 pass through their declared-version parser and `MajikFile.decrypt()`, which authenticates and decrypts with the matching legacy/version-specific handler.
+- V4 uses `MajikFile.inspect()` for structural metadata and `MajikFile.decrypt()` for authenticated decryption through the V4 container reader and transactional in-memory staging sink. The low-level `decryptMjkbV4SharedContainer()` API remains available for streaming/storage callers.
+- The current reader decrypts V1/V2/V3/V4 group containers for the owner and named recipient through the public facade (V4 also has direct low-level namespace tests).
 - V1/V2/V3 migration tests authenticate/decrypt each source before writing V4 and retain optional source-signature evidence without representing it as a signature over the new output.
 
 ## Automatic migration target
@@ -62,3 +62,23 @@ These checks validate structure and resource bounds only. They do not authentica
 
 
 The legacy reader bound is intentionally separate from the current write policy. The historical V1 specification permits up to 100 additional recipients; V1/V2 parsing and inspection therefore accept up to 101 group-key entries including the owner. The current creation policy may remain lower without making older, spec-conforming files unreadable. PR #21 tests both acceptance at the historical ceiling and rejection above it.
+
+
+## PR #22 — V4 default and credential-backed record reconstruction
+
+New `MajikFile.create()` calls produce MJKB V4; predecessor fixture builders
+must explicitly call `createV3()` or `createV2()`. `MajikFile.decrypt()`
+authenticates V4 records and the final manifest before returning plaintext.
+
+`MajikFile.fromJSONAndMigrateToV4(json, source, options)` rebuilds legacy
+V1/V2/V3 record+binary pairs as new V4-backed `MajikFile` instances and returns
+migration provenance. `fromJSONWithBlob(json, blob, migrationOptions)` provides
+the Blob convenience path. A V4 source is fully authenticated before it is
+returned with null migration provenance. Synchronous, keyless `fromJSON()`
+remains metadata-only: it cannot reconstruct encrypted bytes without the
+source private identity and target public recipient policy.
+
+The facade's binary-returning writer collects the final V4 bytes in memory to
+preserve the existing `MajikFile` instance contract. Callers needing direct
+bounded-memory storage writes should use the explicit `MJKBV4` stream APIs.
+`createV2()` and `createV3()` exist for compatibility only.

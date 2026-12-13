@@ -147,13 +147,12 @@ import {
  *   kem_alg / cipher_alg are stamped on every new record (CRYPTO_SUITE) so
  *   a future suite change is a detectable, migratable fact.
  *
- * ─── .mjkb binary format (v3 default; v1/v2 remain readable) ────────────
+ * ─── .mjkb binary format (v4 default; v1/v2/v3 remain readable) ────────
  *   [4   magic "MJKB"]
  *   [1   version]
- *   [12  AES-GCM IV]
- *   [4   payload JSON length (big-endian uint32)]
- *   [N   payload JSON — { n, m, z, mlKemCipherText } | { n, m, z, keys }]
- *   [M   AES-GCM ciphertext]
+ *   V4: a 21-byte header, deterministic-CBOR metadata, authenticated
+ *       chunk records, and a final authenticated manifest.
+ *   V1-V3 retain their version-specific JSON compatibility readers.
  *   `z` is an explicit "was this compressed" flag set at encrypt time —
  *   decrypt reads it directly instead of re-deriving a policy decision from
  *   context, which is what made the pre-refactor binary format secretly
@@ -817,6 +816,11 @@ export class MajikFile {
 
   /** Explicit V3 compatibility writer. New files should use create() (V4). */
   static async createV3(options: MajikFileCreateOptions): Promise<MajikFile> {
+    if (options.compressor) {
+      throw MajikFileError.invalidInput(
+        "MJKB V3 uses the standard Zstandard streaming profile; custom compression codecs require createV2().",
+      );
+    }
     return MajikFile._createWithFormat(options, 3);
   }
 
@@ -1288,18 +1292,142 @@ export class MajikFile {
    * decompression failure is terminal; the dispatcher never tries another
    * protocol version.
    */
+  /**
+   * Resolve the version-neutral decrypt identity into the V4 recipient
+   * contract. Supplying the public identity and KEM public key enables the
+   * additional local metadata/fingerprint checks; a fingerprint + secret-key
+   * identity remains supported for backwards compatibility.
+   */
+  private static _resolveV4DecryptIdentity(
+    input: MajikFileDecryptIdentity,
+  ): MjkbV4DecryptIdentity {
+    const resolved = MajikFile._resolveDecryptIdentity(input);
+    let publicKey: string | undefined;
+    let mlKemPublicKey: Uint8Array | undefined;
+
+    if (MajikFile._isMajikKey(input)) {
+      publicKey = input.publicKeyBase64;
+      mlKemPublicKey = input.mlKemPublicKey;
+    } else {
+      const candidate = input as Partial<MajikFileIdentity>;
+      publicKey = candidate.publicKey;
+      mlKemPublicKey = candidate.mlKemPublicKey;
+    }
+
+    if (publicKey !== undefined && (typeof publicKey !== "string" || publicKey.trim().length === 0)) {
+      throw MajikFileError.invalidInput("identity.publicKey must be non-empty text when supplied for V4 decryption");
+    }
+    if (mlKemPublicKey !== undefined) {
+      MajikFileValidator.assertMlKemPublicKey(
+        mlKemPublicKey,
+        "identity.mlKemPublicKey",
+      );
+    }
+
+    return {
+      ...resolved,
+      ...(publicKey === undefined ? {} : { publicKey }),
+      ...(mlKemPublicKey === undefined ? {} : { mlKemPublicKey }),
+    };
+  }
+
+  /** Decrypt one V4 container into a quarantined in-memory staging sink. */
+  private static async _decryptV4InMemory(
+    raw: Uint8Array,
+    identity: MajikFileDecryptIdentity,
+  ): Promise<{
+    bytes: Uint8Array;
+    payload: { n: string | null; m: string | null };
+  }> {
+    const inspection = inspectMjkbWithProtocol(raw);
+    if (inspection.version !== MJKB_V4_FORMAT_VERSION) {
+      throw MajikFileError.invalidInput("The V4 in-memory reader requires an MJKB V4 container");
+    }
+
+    const chunks: Uint8Array[] = [];
+    let committed = false;
+    const staging = {
+      write(bytes: Uint8Array): void {
+        // The stream reader may wipe its output as soon as write resolves.
+        chunks.push(bytes.slice());
+      },
+      commit(): void {
+        committed = true;
+      },
+      abort(): void {
+        for (const chunk of chunks) secureFill(chunk);
+        chunks.length = 0;
+      },
+    };
+
+    try {
+      const localIdentity = MajikFile._resolveV4DecryptIdentity(identity);
+      const result = inspection.distributionMode === "per-recipient"
+        ? await decryptMjkbV4PerRecipientContainer(raw, staging, localIdentity)
+        : await decryptMjkbV4SharedContainer(raw, staging, localIdentity);
+
+      if (!committed) {
+        throw MajikFileError.decryptionFailed(
+          "MJKB V4 reader returned before the authenticated stream was committed",
+        );
+      }
+      const byteLength = chunks.reduce((total, chunk) => {
+        const next = total + chunk.byteLength;
+        if (!Number.isSafeInteger(next)) {
+          throw MajikFileError.sizeExceeded(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+        }
+        return next;
+      }, 0);
+      if (BigInt(byteLength) !== result.originalBytes) {
+        throw MajikFileError.decryptionFailed(
+          "MJKB V4 staged plaintext length does not match its authenticated manifest",
+        );
+      }
+
+      const bytes = new Uint8Array(byteLength);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+        secureFill(chunk);
+      }
+      chunks.length = 0;
+      return {
+        bytes,
+        payload: {
+          n: result.metadata.payload.file.name,
+          m: result.metadata.payload.file.mimeType,
+        },
+      };
+    } catch (error) {
+      for (const chunk of chunks) secureFill(chunk);
+      chunks.length = 0;
+      throw error;
+    }
+  }
+
   private static async _decryptCore(
     source: Blob | Uint8Array | ArrayBuffer,
     identity: MajikFileDecryptIdentity,
     options?: DecryptCompressionOptions,
-  ): Promise<{ bytes: Uint8Array; payload: AnyMjkbPayload }> {
+  ): Promise<{ bytes: Uint8Array; payload: { n: string | null; m: string | null } }> {
     const resolved = MajikFile._resolveDecryptIdentity(identity);
 
     try {
       const raw = MajikFile.stripMjksTrailer(
         await normaliseToUint8ArrayAsync(source),
       );
-      return await decryptMjkbWithProtocol(raw, resolved, options);
+      if (raw.byteLength > 4 && raw[4] === MJKB_V4_FORMAT_VERSION) {
+        return await MajikFile._decryptV4InMemory(raw, identity);
+      }
+      const decrypted = await decryptMjkbWithProtocol(raw, resolved, options);
+      return {
+        bytes: decrypted.bytes,
+        payload: {
+          n: decrypted.payload.n,
+          m: decrypted.payload.m,
+        },
+      };
     } catch (err) {
       if (err instanceof MajikFileError) throw err;
       throw MajikFileError.decryptionFailed("File decryption failed", err);
@@ -1565,8 +1693,10 @@ export class MajikFile {
   ): boolean {
     if (!binaryBytes) return false;
     try {
-      const { payload } = decodeMjkb(binaryBytes);
-      return isMjkbGroupPayload(payload);
+      const inspection = inspectMjkbWithProtocol(
+        MajikFile.stripMjksTrailer(binaryBytes),
+      );
+      return inspection.recipients.length > 1;
     } catch {
       // Binary is malformed — let validate() / downstream use catch it.
       return false;
@@ -1595,12 +1725,113 @@ export class MajikFile {
     return instance._sealInstance();
   }
 
+  /**
+   * Restore a record and binary. When migration options are supplied, any
+   * V1/V2/V3 binary is authenticated, reconstructed as V4, and returned as
+   * a V4-backed MajikFile instead of exposing the predecessor binary.
+   */
   static async fromJSONWithBlob(
     json: MajikFileJSON,
     binary: Blob,
+    migrationOptions?: MajikFileV4MigrationOptions,
   ): Promise<MajikFile> {
     const bytes = new Uint8Array(await binary.arrayBuffer());
+    if (migrationOptions) {
+      return (await MajikFile.fromJSONAndMigrateToV4(
+        json,
+        bytes,
+        migrationOptions,
+      )).file;
+    }
     return MajikFile.fromJSON(json, bytes);
+  }
+
+  /**
+   * Restore a JSON record and automatically reconstruct predecessor
+   * V1/V2/V3 bytes as a new authenticated V4 container. This does not mutate
+   * the source bytes or attach an old MJKS signature to the V4 result.
+   */
+  static async fromJSONAndMigrateToV4(
+    json: MajikFileJSON,
+    source: Blob | Uint8Array | ArrayBuffer,
+    options: MajikFileV4MigrationOptions,
+  ): Promise<MajikFileV4ReconstructionResult> {
+    if (!json || typeof json !== "object") {
+      throw MajikFileError.invalidInput(
+        "fromJSONAndMigrateToV4: json must be a non-null object",
+      );
+    }
+    MajikFileValidator.assertSchemaVersion(
+      json.schema_version,
+      FILE_SCHEMA_VERSION,
+    );
+    const sourceBytes = await normaliseToUint8ArrayAsync(source);
+    const sourceInspection = await MajikFile.inspect(sourceBytes);
+    if (sourceInspection.version === MJKB_V4_FORMAT_VERSION) {
+      // A V4 source is already current, but this reconstruction helper only
+      // returns it after authenticating recipient wrapping, every record, the
+      // mandatory final manifest, the plaintext digest, and exact EOF.
+      const verifiedPlaintext = await MajikFile.decrypt(
+        sourceBytes,
+        options.sourceIdentity,
+      );
+      secureFill(verifiedPlaintext);
+      return Object.freeze({
+        file: MajikFile.fromJSON(json, sourceBytes),
+        provenance: null,
+      });
+    }
+
+    const migrated = await MajikFile.migrateToV4(sourceBytes, options);
+    const targetInspection = inspectMjkbWithProtocol(migrated.binary);
+    if (targetInspection.version !== MJKB_V4_FORMAT_VERSION) {
+      secureFill(migrated.binary);
+      throw MajikFileError.formatError(
+        "Legacy reconstruction did not produce an MJKB V4 container",
+      );
+    }
+    if (targetInspection.file.originalSize === null ||
+        targetInspection.file.originalSize > BigInt(Number.MAX_SAFE_INTEGER)) {
+      secureFill(migrated.binary);
+      throw MajikFileError.sizeExceeded(
+        Number.MAX_SAFE_INTEGER,
+        Number.MAX_SAFE_INTEGER,
+      );
+    }
+    const header = parseMjkbV4Header(migrated.binary.subarray(0, 21));
+    const now = new Date().toISOString();
+    const v4Json: MajikFileJSON = {
+      ...json,
+      schema_version: FILE_SCHEMA_VERSION,
+      original_name: targetInspection.file.name,
+      mime_type: targetInspection.file.mimeType,
+      size_original: Number(targetInspection.file.originalSize),
+      size_stored: migrated.binary.byteLength,
+      file_hash: migrated.provenance.sourcePlaintextSha256,
+      encryption_iv: Array.from(header.nonceBase)
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join(""),
+      participants: targetInspection.recipients.map(
+        (recipient) => recipient.identityPublicKey,
+      ),
+      kem_alg: CRYPTO_SUITE.kemAlg,
+      cipher_alg: CRYPTO_SUITE.cipherAlg,
+      last_update: now,
+      signature: null,
+      compression_level: options.compressionLevel ?? json.compression_level,
+      compression_alg: targetInspection.compression.algorithm ?? undefined,
+    };
+    const file = new MajikFile(
+      v4Json,
+      migrated.binary,
+      targetInspection.recipients.length > 1,
+    );
+    file.validate();
+    file._sealInstance();
+    return Object.freeze({
+      file,
+      provenance: migrated.provenance,
+    });
   }
 
   // ── toMJKB / toBinaryBytes ────────────────────────────────────────────────
@@ -2135,18 +2366,24 @@ export class MajikFile {
       const raw = MajikFile.stripMjksTrailer(
         await normaliseToUint8ArrayAsync(source),
       );
-      const { payload } = decodeMjkb(raw);
+      const inspection = inspectMjkbWithProtocol(raw);
 
-      // 1. Group File Fast Path: Check fingerprint in payload.keys
-      if (isMjkbGroupPayload(payload)) {
-        const isParticipant = payload.keys.some(
-          (k) => k.fingerprint === identity.fingerprint,
+      if (inspection.version === MJKB_V4_FORMAT_VERSION) {
+        const isParticipant = inspection.recipients.some(
+          (recipient) => recipient.identityFingerprint === identity.fingerprint,
         );
-
         if (!isParticipant) return false;
-
-        // If found and not in strict mode, return true without running ML-KEM/AES
         if (!options.strict) return true;
+      } else {
+        const { payload } = decodeMjkb(raw);
+        // Legacy group files retain the O(n) fingerprint-only fast path.
+        if (isMjkbGroupPayload(payload)) {
+          const isParticipant = payload.keys.some(
+            (k) => k.fingerprint === identity.fingerprint,
+          );
+          if (!isParticipant) return false;
+          if (!options.strict) return true;
+        }
       }
 
       // 2. Single File or Strict Check: Requires full ML-KEM + AES trial decrypt

@@ -16,10 +16,7 @@ import {
 import { MajikFile } from "../src/majik-file";
 import { MajikFileError } from "../src/core/error";
 
-import {
-  isMjkbGroupPayload,
-  isMjkbSinglePayload,
-} from "../src/core/mjkb-codec";
+import { inspectMjkbWithProtocol } from "../src/protocol/protocol-dispatcher";
 import type {
   MajikFileIdentity,
   MajikFileRecipient,
@@ -36,7 +33,6 @@ import {
 import type { MajikKey } from "@majikah/majik-key";
 import { type MajikSignerPublicKeys } from "@majikah/majik-signature";
 import { getTestKey } from "./helpers/crypto";
-import { decodeMjkb } from "../src/core/mjkb-codec";
 
 const CRYPTO_TIMEOUT = 60_000;
 
@@ -145,6 +141,44 @@ describe("MajikFile Class Unit Tests", () => {
           mlKemSecretKey: bob.identity.mlKemSecretKey,
         });
         expect(decryptedByRecipient).toEqual(DUMMY_DATA);
+      },
+      CRYPTO_TIMEOUT,
+    );
+
+    it(
+      "uses MJKB V4 deterministic-CBOR as the default writer",
+      async () => {
+        const created = await MajikFile.create({
+          data: DUMMY_DATA,
+          userId: USER_ID,
+          identity: alice.identity,
+          originalName: "default-v4.txt",
+          mimeType: "text/plain",
+        });
+        const binary = created.toBinaryBytes();
+        expect(binary[4]).toBe(MJKB_VERSION);
+        await expect(MajikFile.inspect(binary)).resolves.toMatchObject({
+          version: 4,
+          payloadEncoding: "cbor",
+          distributionMode: "shared",
+        });
+        await expect(MajikFile.decrypt(binary, alice.identity)).resolves.toEqual(DUMMY_DATA);
+      },
+      CRYPTO_TIMEOUT,
+    );
+
+    it(
+      "keeps V3 available only through its explicit compatibility writer",
+      async () => {
+        const legacy = await MajikFile.createV3({
+          data: DUMMY_DATA,
+          userId: USER_ID,
+          identity: alice.identity,
+          originalName: "explicit-v3.txt",
+          mimeType: "text/plain",
+        });
+        expect(legacy.toBinaryBytes()[4]).toBe(3);
+        await expect(MajikFile.decrypt(legacy.toBinaryBytes(), alice.identity)).resolves.toEqual(DUMMY_DATA);
       },
       CRYPTO_TIMEOUT,
     );
@@ -278,8 +312,12 @@ describe("MajikFile Class Unit Tests", () => {
         const bytes = singleFile.toBinaryBytes();
         expect(bytes[4]).toBe(MJKB_VERSION);
 
-        const { payload } = decodeMjkb(bytes);
-        expect(isMjkbSinglePayload(payload)).toBe(true);
+        const inspected = await MajikFile.inspect(bytes);
+        expect(inspected.version).toBe(4);
+        expect(inspected.payloadEncoding).toBe("cbor");
+        expect(inspected.distributionMode).toBe("shared");
+        expect(inspected.recipients).toHaveLength(1);
+        await expect(MajikFile.decrypt(bytes, alice.identity)).resolves.toEqual(DUMMY_DATA);
       },
       CRYPTO_TIMEOUT,
     );
@@ -406,12 +444,12 @@ describe("MajikFile Class Unit Tests", () => {
         expect(groupFile.isSingle).toBe(false);
         expect(groupFile.isGroup).toBe(true);
 
-        const { payload } = decodeMjkb(groupFile.toBinaryBytes());
-        expect(isMjkbGroupPayload(payload)).toBe(true);
-
-        if (isMjkbGroupPayload(payload)) {
-          expect(payload.keys).toHaveLength(2); // owner + bob
-        }
+        const inspected = await MajikFile.inspect(groupFile.toBinaryBytes());
+        expect(inspected.version).toBe(4);
+        expect(inspected.payloadEncoding).toBe("cbor");
+        expect(inspected.distributionMode).toBe("shared");
+        expect(inspected.recipients).toHaveLength(2); // owner + bob
+        await expect(MajikFile.decrypt(groupFile.toBinaryBytes(), bob.identity)).resolves.toEqual(DUMMY_DATA);
 
         expect(groupFile.participants).toEqual([
           alice.identity.publicKey,

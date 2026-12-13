@@ -183,7 +183,7 @@ describe("MJKB legacy compatibility baseline", () => {
     }, 120_000);
 
     it("parses and decrypts V3 through the streaming V3 handler", async () => {
-      const file = await MajikFile.create({
+      const file = await MajikFile.createV3({
         data: PLAINTEXT,
         userId: "protocol-dispatcher-test",
         identity: alice.identity,

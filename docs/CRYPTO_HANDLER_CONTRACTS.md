@@ -1,6 +1,6 @@
 # Majik File Cryptographic Handler Contracts
 
-**Status:** Phase 3 runtime adapters/registries, the Phase 4 authenticated TypeScript stream, shared-mode recipient-key layer, and explicit shared-container writer/reader are implemented. Rust parity, per-recipient distribution, and public V4 writing remain gated.  
+**Status:** Phase 3 runtime adapters/registries, the Phase 4 authenticated TypeScript stream, shared/per-recipient recipient-key orchestration, and V4 container APIs are implemented. The TypeScript facade writes V4 by default and decrypts V1–V4. Rust parity and independent cryptographic review remain open release gates.  
 **Last updated:** 2026-12-13  
 **Related:** [MASTERPLAN.md](../MASTERPLAN.md), [MJKB V4 proposal](./MJKB_V4_PROPOSAL.md)
 
@@ -144,7 +144,7 @@ The initial V4 suite descriptor and stream-profile identifier are provisional me
 - Implement and review the authenticated chunk stream, nonce schedule, and final manifest.
 - Add additional KEM adapters only when their Majik Key implementation and cross-language vectors are available.
 - Keep V1–V3 decryption behavior unchanged.
-- Do not enable V4 writes or CLI V4 commands until Phase 4 is complete.
+- V4 is now the default TypeScript facade writer. Do not add new write-enabled suites or CLI commands until their own conformance and review gates are complete.
 
 
 ## 11. V4 recipient key orchestration (PR #13)
@@ -155,7 +155,7 @@ Shared preparation requires an explicit owner identity and accepts additional pu
 
 Unwrapping selects the entry by the local Majik Key account fingerprint, compares the exact canonical public identity string, recomputes the fingerprint of the local selected KEM public key, and only then decapsulates. The wrapper AEAD authenticates the recovered key before it is returned. Recipient mismatch, decapsulation failure, and wrapper authentication failure share one outward decryption error.
 
-The returned contentKey is caller-owned and must be passed to the V4 stream layer and destroyed in a finally block using the returned destroy() method. JavaScript memory cleanup remains best-effort, not hard zeroization. This PR does not yet compose the prepared recipients and CEK into the full CBOR/header/stream writer, enable V4 in the facade, or implement per-recipient distribution.
+The returned contentKey is caller-owned and must be passed to the V4 stream layer and destroyed in a finally block using the returned destroy() method. JavaScript memory cleanup remains best-effort, not hard zeroization. PR #22 wires the completed V4 shared-container writer and authenticated reader into the `MajikFile` facade. Per-recipient distribution remains an explicit low-level V4 namespace API rather than the default `MajikFile.create()` behavior.
 
 ## 12. Complete shared-mode container composition (PR #14)
 
@@ -163,4 +163,4 @@ The explicit low-level `MJKBV4.encryptMjkbV4SharedContainer()` API composes `Mjk
 
 The matching `MJKBV4.decryptMjkbV4SharedContainer()` API reads and validates the bounded header and payload before KEM work, requires shared mode, selects the local account recipient, verifies its account public identity and KEM fingerprint, and authenticates the CEK wrapper. It then replays the exact metadata bytes and remaining source into the existing stream reader. Only the stream reader may commit plaintext, after its authenticated manifest, digest, size, decompression, and exact-EOF checks. Recipient selection or wrapper failure aborts the supplied staging sink before any stream decryption begins.
 
-The recovered CEK is caller-owned inside the orchestration boundary and is best-effort wiped after decryption. The public MajikFile facade and protocol dispatcher are intentionally unchanged. These APIs do not establish Rust interoperability or independently audited cryptographic security.
+The recovered CEK is caller-owned inside the orchestration boundary and is best-effort wiped after decryption. The high-level `MajikFile.decrypt()` facade now routes declared V4 files through this authenticated reader; the JSON legacy dispatcher remains V1–V3-only. These TypeScript APIs do not establish Rust interoperability or independently audited cryptographic security.

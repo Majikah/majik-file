@@ -131,7 +131,7 @@ describe("adaptive V3-to-V4 migration", () => {
 
   beforeAll(async () => {
     [owner, recipient] = await Promise.all([createTestUser(), createTestUser()]);
-    const file = await MajikFile.create({
+    const file = await MajikFile.createV3({
       data: PLAINTEXT,
       userId: "adaptive-migration",
       identity: owner.identity,

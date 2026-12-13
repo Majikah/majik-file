@@ -1,6 +1,5 @@
 import type {
   MajikFileEncryptionIdentity,
-  MajikFileIdentity,
   MajikFileRecipient,
 } from "../../core/types.js";
 import { MajikFileError } from "../../core/error.js";
@@ -913,7 +912,7 @@ export async function decryptMjkbV4SharedContainer(
 export async function decryptMjkbV4PerRecipientContainer(
   source: MjkbV4ByteSource,
   staging: MjkbV4StagingSink,
-  identity: MajikFileIdentity,
+  identity: MjkbV4DecryptIdentity,
   options: MjkbV4SharedContainerDecryptOptions = {},
 ): Promise<MjkbV4DecryptionResult> {
   return decryptMjkbV4ContainerWithMode(

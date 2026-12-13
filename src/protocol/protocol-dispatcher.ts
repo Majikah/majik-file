@@ -291,7 +291,7 @@ export function parseMjkbWithProtocol(binary: Uint8Array): ParsedMjkbProtocol {
   const version = readDeclaredVersion(binary);
   if (version === MJKB_V4_FORMAT_VERSION) {
     throw MajikFileError.invalidInput(
-      "MJKB V4 is parsed through inspectMjkbWithProtocol and decrypted through the explicit V4 container APIs",
+      "MJKB V4 uses deterministic-CBOR inspection and the authenticated V4 container reader",
     );
   }
   const handler = protocolHandlers.get(version);

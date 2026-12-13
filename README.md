@@ -9,7 +9,7 @@
 
 > **Note on Architecture:** This library provides the core, decoupled `MajikFile` base class. It knows nothing about chat, threads, or storage backends. For Majikah messaging-specific implementations — including R2 keys, automatic WebP image conversions, and chat context routing — use `MajikMessageFile` (which subclasses `MajikFile`).
 
-> **Protocol roadmap:** The current writer is MJKB V3. The planned V4 architecture, legacy guarantees, per-recipient distribution design, and milestone status are tracked in [MASTERPLAN.md](./MASTERPLAN.md) and [IMPLEMENTATION_CHECKLIST.md](./IMPLEMENTATION_CHECKLIST.md). The V4 document is a design proposal, not an implemented format. Handler contracts and cryptographic review gates are documented in [CRYPTO_HANDLER_CONTRACTS.md](./docs/CRYPTO_HANDLER_CONTRACTS.md) and [MJKB_V4_SECURITY_REVIEW.md](./docs/MJKB_V4_SECURITY_REVIEW.md). 
+> **Protocol status:** New `MajikFile.create()` calls write MJKB V4 with deterministic-CBOR metadata and authenticated chunk records. V1–V3 remain readable, and `createV2()` / `createV3()` are explicit compatibility writers. V4's wire contract is documented in [MJKB_V4_WIRE_SPEC.md](./docs/MJKB_V4_WIRE_SPEC.md); remaining TypeScript/Rust parity and independent cryptographic-review gates are tracked in [MASTERPLAN.md](./MASTERPLAN.md), [IMPLEMENTATION_CHECKLIST.md](./IMPLEMENTATION_CHECKLIST.md), and [MJKB_V4_SECURITY_REVIEW.md](./docs/MJKB_V4_SECURITY_REVIEW.md).
 
 ![npm](https://img.shields.io/npm/v/@majikah/majik-file) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-file) ![npm bundle size](https://img.shields.io/bundlephobia/min/%40majikah%2Fmajik-file) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
 
@@ -21,7 +21,7 @@
   - [How it works](#how-it-works)
   - [The .mjkb binary format](#the-mjkb-binary-format)
     - [Common header](#common-header)
-    - [V3 payload](#v3-payload)
+    - [V4 payload](#v4-payload)
     - [Legacy formats](#legacy-formats)
   - [Streaming API](#streaming-api)
   - [Extensibility \& Subclassing](#extensibility--subclassing)
@@ -52,39 +52,20 @@
 
 ```mermaid
 flowchart TD
-    A[Raw Bytes]
-
-    A --> B["SHA-256 Hash<br/>(Pre-compression for stable deduplication)"]
-
-    B --> C["Extensibility Hook<br/>_preProcess(raw)<br/><br/>Default: No-op<br/>Example: WebP conversion"]
-
-    C --> D{"Already Compressed?"}
-
-    D -- No --> E["Zstd Compression<br/>Adaptive Level"]
-    D -- Yes --> F["Skip Compression"]
-
-    E --> G{"Recipients"}
+    A[Raw Bytes] --> B[SHA-256 of original input]
+    B --> C[Pre-processing hook]
+    C --> D{Compression policy}
+    D -- Compress --> E[Zstandard frame]
+    D -- Keep raw --> F[Uncompressed stream]
+    E --> G[Recipient key orchestration]
     F --> G
-
-    G -- "Single Recipient" --> H["ML-KEM-768 Encapsulate<br/>Owner Public Key"]
-
-    H --> I["Shared Secret (32 bytes)<br/>Used directly as AES-256-GCM key"]
-
-    I --> J["AES-256-GCM Encrypt<br/>12-byte Random IV<br/>16-byte Authentication Tag"]
-
-    G -- "Group (2+ Recipients)" --> K["Generate Random<br/>32-byte AES Key"]
-
-    K --> L["Encrypt File Once<br/>Using AES-256-GCM"]
-
-    L --> M["For Each Recipient<br/>ML-KEM-768 Encapsulate<br/>Recipient Public Key"]
-
-    M --> N["Encrypted AES Key<br/>AES Key XOR Shared Secret"]
-
-    N --> O["Store Encrypted AES Keys"]
-
-    O --> P[".mjkb Binary"]
-
-    J --> P
+    G --> H[ML-KEM-768 encapsulation per recipient]
+    H --> I[HKDF-SHA-256 derives recipient wrapping keys]
+    I --> J[Authenticated CEK wrappers]
+    J --> K[Deterministic-CBOR V4 metadata]
+    K --> L[Chunked AES-256-GCM records]
+    L --> M[Authenticated final manifest]
+    M --> N[.mjkb V4 container]
 ```
 
 The encrypted binary is completely self-contained.
@@ -93,96 +74,93 @@ The encrypted binary is completely self-contained.
 
 ## The .mjkb binary format
 
-New files are written as **MJKB v3**. V3 uses the same ML-KEM-768 recipient
-encapsulation as v2, but encrypts the compressed or raw stream as independently
-authenticated AES-256-GCM chunks. V1 and v2 remain supported for decryption.
+New files are written as **MJKB V4**. V4 uses deterministic-CBOR metadata,
+recipient-specific authenticated CEK wrappers, bounded chunked
+AES-256-GCM encryption, and a mandatory authenticated final manifest.
 
-### Common header
+### V4 envelope
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│  4 bytes  │ Magic: ASCII "MJKB"                           │
-│  1 byte   │ Version: 0x03                                 │
-│ 12 bytes  │ Random nonce base                             │
-│  4 bytes  │ Payload JSON length (big-endian uint32)       │
-│  N bytes  │ UTF-8 payload JSON                            │
-│  ...      │ Chunk records, then authenticated manifest   │
-└──────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────┐
+│  4 bytes  │ Magic: ASCII "MJKB"                             │
+│  1 byte   │ Version: 0x04                                    │
+│ 12 bytes  │ Stream nonce base                                │
+│  4 bytes  │ Deterministic-CBOR payload length (big-endian)    │
+│  N bytes  │ Deterministic-CBOR metadata                       │
+│  ...      │ Authenticated chunk records                      │
+│  ...      │ Mandatory authenticated final manifest           │
+└────────────────────────────────────────────────────────────┘
 ```
 
-### V3 payload
+The CBOR payload identifies the schema, suite, distribution mode, container,
+file metadata, recipients, KEM fingerprints and encapsulations, authenticated
+CEK wrappers, compression state, and fixed chunk size. Binary key and nonce
+material is encoded as CBOR byte strings, not Base64 text.
 
-Single-recipient payloads carry `mlKemCipherText`; group payloads carry a
-`keys` array with one ML-KEM encapsulation and wrapped AES key per recipient.
-Both payload variants then carry `n`, `m`, `z`, `chunkSize`, and
-`streamSuite`. The current stream suite is
-`AES-256-GCM-CHUNKED-1`. The standard Zstandard codec is implicit, so `ca`
-is omitted.
-
-Each record is a big-endian uint32 ciphertext length followed by the AES-GCM
-ciphertext and 16-byte tag. The nonce counter is derived from the 12-byte base
-nonce and the zero-based chunk index. Associated data binds the payload hash,
-chunk index, and plaintext chunk length.
-
-The final record uses a zero length sentinel, followed by a 56-byte manifest
-(chunk count, compressed byte count, original byte count, and SHA-256 of the
-original stream) and an authentication-only AES-GCM tag. The manifest is
-mandatory; incomplete, reordered, altered, or trailing data is rejected.
+Each content record is authenticated with AES-256-GCM and transcript-bound
+associated data. The nonce schedule is derived from the per-container nonce
+base and record counter. The final encrypted manifest authenticates stream
+completion, exact sizes, chunk count, and plaintext SHA-256 digest.
+Decryption does not commit staged plaintext until the final manifest and
+exact-EOF checks pass.
 
 ### Legacy formats
 
-- **V1** remains read-only. It used the legacy `c` field and inferred
-  decompression from context and MIME metadata.
+- **V1** remains read-only. It used legacy context metadata and inferred
+  decompression from MIME metadata.
 - **V2** remains readable and can still be written explicitly through
   `MajikFile.createV2()`. Its body is one whole-buffer AES-GCM ciphertext.
-
-- **V3** is the stable TypeScript writer today. It uses chunked AES-GCM records
-  and an authenticated final manifest.
-- **V4** has an explicit deterministic-CBOR shared/per-recipient container
-  reader and writer. V4 writing is not yet the default for `MajikFile.create()`.
+- **V3** remains readable and can still be written explicitly through
+  `MajikFile.createV3()`. It uses JSON metadata, authenticated chunk records,
+  and a final manifest.
+- **V4** is the default writer and the default high-level decrypt path. The
+  low-level `MJKBV4` namespace remains available for streaming destinations
+  and per-recipient distribution workflows.
 
 ### Cumulative predecessor compatibility
 
-Every successor generation keeps the readers for all predecessor formats:
-V2 reads V1/V2, V3 reads V1/V2/V3, and V4 reads V1/V2/V3/V4. The repository's
-runtime compatibility matrix generates V1/V2/V3/V4 mock containers from the
-existing version-specific builders and writers, then checks inspection,
-structural validation, and authenticated decryption. These are generated
-protocol vectors, not frozen historical files from released applications.
+The current V4 reader supports V1, V2, V3, and V4. Runtime compatibility
+vectors cover single- and group-recipient containers, inspection, and
+authenticated decryption. These are generated protocol vectors, not frozen
+historical binaries from released applications.
 
-Use `MajikFile.inspect()` to inspect metadata across V1–V4 without a private
-key. `MajikFile.decrypt()` currently decrypts V1–V3. V4 authenticated content
-decryption remains explicit through the `MJKBV4` container APIs and writes
-to a transactional staging sink.
+Use `MajikFile.inspect()` for version-neutral structural metadata inspection
+without a private key. Inspection does not authenticate the body or final
+manifest. `MajikFile.decrypt()` supports V1–V4; V4 decryption verifies the
+authenticated final manifest through a transactional in-memory staging sink.
+For large sources and external storage, use the V4 streaming namespace APIs
+or the adaptive migration API with a transactional destination.
 
-### Automatic migration to V4
+### Automatic migration and reconstruction
 
-`MajikFile.migrateToV4(source, options)` detects a V1, V2, or V3 source
-and migrates it directly into the canonical V4 shared-container format. It
-authenticates/decrypts with the source version's reader before writing any V4
-output. The source decrypting identity and new V4 owner/recipient set are
-separate, so an authorized old recipient can migrate the file into a new
-recipient policy.
+`MajikFile.migrateToV4(source, options)` detects a V1, V2, or V3 source and
+reconstructs it as a new V4 shared container after the exact version-specific
+reader successfully authenticates/decrypts and decompresses the source. The
+source decrypting identity and new V4 owner/recipient set are separate.
 
-The returned binary is V4 CBOR and the provenance includes SHA-256 hashes of
-the exact source artifact, source MJKB body, recovered plaintext, and new V4
-container. V4's compression defaults to the existing MIME-based policy and
-can be overridden.
+For records loaded from JSON plus a Blob, use
+`MajikFile.fromJSONAndMigrateToV4(json, source, options)`. It returns a new
+V4-backed `MajikFile` and migration provenance. The convenience
+`MajikFile.fromJSONWithBlob(json, blob, options)` performs the same upgrade
+when migration options are supplied. Without credentials, the synchronous
+`fromJSON()` and ordinary `fromJSONWithBlob()` loaders preserve the original
+binary; metadata-only parsing cannot decrypt or reconstruct encrypted bytes.
 
-When a predecessor has an MJKS trailer, the migration result retains the
-exact signature JSON bytes and parsed record when possible. That evidence is
-explicitly marked `not-verified` and `source-container-only`; it is never
-attached to or represented as a signature over the new V4 ciphertext. V4
-inputs are already current and are rejected by the migration operation rather
-than needlessly re-encrypted. Migration never overwrites the input artifact.
+Migration provenance includes SHA-256 hashes of the exact source artifact,
+source MJKB body, recovered plaintext, and new V4 container. V1/V2 clear JSON
+metadata is not authenticated by its source AEAD and may affect source
+decompression; provenance reports that boundary rather than certifying the
+original metadata. An attached legacy MJKS signature remains source-only,
+unverified evidence and is never attached to or represented as a signature
+over the new V4 ciphertext. Migration never overwrites the source.
 
 ### Adaptive streaming migration
 
 For replayable `Blob` sources and file/object storage adapters, use
 `MajikFile.migrateToV4Adaptive(source, destination, options)`. The destination
 must stage bytes without publishing them from `write()`; its `commit()` is
-called only after the source AEAD authentication, decompression checks, V4
-manifest completion, and source/target plaintext digest equality succeed.
+called only after source authentication, decompression checks, V4 manifest
+completion, and source/target plaintext digest equality succeed.
 `abort()` discards partial output on any failure.
 
 The default `maxInMemoryBytes` threshold is 32 MiB. Larger V3 files stream
@@ -194,40 +172,14 @@ the file; pass two repeats decryption and streams provisional plaintext only
 into the V4 encryptor. The second pass must authenticate and match the first
 pass's size and digest before the destination can commit.
 
-The V1/V2 AES-GCM implementation is a small Rust/WASM module built around
-RustCrypto's AES block cipher and GHASH implementation. It retains the final
-16-byte tag, compares tags in constant time, zeroizes copied WASM key/nonce
-inputs during construction, and zeroizes the AES/GHASH state on drop. GHASH
-uses RustCrypto's optimized constant-time backends rather than a handwritten
-field-multiplication loop. Chunks emitted before tag
-verification are **provisional plaintext**, not authenticated output. They
-must remain inside the migration pipeline; the destination is unpublished and
-is aborted if the tag, decompressor, digest, or V4 writer fails. V1/V2
-streaming supports the built-in Zstandard codec and uncompressed payloads.
-The Zstandard frame window is bounded (128 MiB maximum, with a lower
-`maxZstdWindowBytes` override), and plaintext/transformed byte limits apply.
-
-**Legacy metadata trust boundary:** V1/V2 AES-GCM was written without
-additional authenticated data (AAD). The GCM tag authenticates the encrypted
-body, not the clear JSON payload. Fields such as filename, MIME type,
-compression flags/algorithm, and recipient metadata must therefore be treated
-as untrusted source metadata, even when ciphertext decryption succeeds.
-Migration provenance reports
-`sourceMetadataIntegrity: "not-bound-to-source-aead"` for V1/V2. V3 hashes
-its payload into the authenticated record/manifest AAD and reports
-`"bound-to-source-aead"`. This distinction does not verify an attached MJKS
-signature.
-
-Smaller files still use the existing in-memory migration path first; narrowly
-classified, recoverable allocation errors retry from the original replayable
-Blob using the appropriate version-specific streaming path. Genuine
-process/heap OOM may terminate the runtime and cannot be relied on to reach a
-catch block. The 32 MiB threshold is a routing heuristic, not a guarantee of
-peak heap usage. The Rust/WASM adapter and its integration are new
-cryptographic code and have not received an independent security audit.
-
-
----
+The V1/V2 streaming path uses the Rust/WASM AES-GCM implementation and
+RustCrypto GHASH. Chunks emitted before final-tag verification are
+**provisional plaintext**, not authenticated output. They remain inside the
+migration pipeline; the destination is unpublished and is aborted if the
+tag, decompressor, digest, or V4 writer fails. V1/V2 streaming supports the
+built-in Zstandard codec and uncompressed payloads. The Zstandard frame window
+is bounded (128 MiB maximum, with a lower `maxZstdWindowBytes` override),
+and plaintext/transformed byte limits apply.
 
 ## Streaming API
 
@@ -276,9 +228,16 @@ compression. Use a temporary destination and only publish it after the
 operation resolves: decryption may have written earlier authenticated chunks
 before a later manifest or stream-integrity failure is discovered.
 
-## Explicit MJKB V4 APIs (pre-release)
+## MJKB V4 APIs
 
-The stable `MajikFile` facade remains on MJKB V3. The explicit `MJKBV4` namespace exposes low-level schema-1 V4 APIs for implementation and interoperability work; these APIs are not the default writer and are not yet release-enabled. Do not treat this implementation milestone as production readiness: TypeScript/Rust conformance, historical V1–V3 fixtures, and independent cryptographic review are still required.
+The stable `MajikFile` facade writes V4 by default and decrypts V1–V4.
+`MajikFile.createV2()` and `MajikFile.createV3()` are explicit compatibility
+writers only. The `MJKBV4` namespace exposes lower-level streaming and
+per-recipient APIs for callers that need direct stream/storage control.
+
+The TypeScript facade integration does not by itself establish Rust parity,
+provide frozen historical V1–V3 release fixtures, or complete an independent
+cryptographic review. These remain release-readiness gates.
 
 Shared mode writes one ciphertext with independently authenticated wrappers for all authorized participants:
 

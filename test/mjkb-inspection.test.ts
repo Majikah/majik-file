@@ -168,7 +168,7 @@ describe("version-neutral MJKB inspection", () => {
   }, 120_000);
 
   it("inspects V3 streaming metadata without running the stream decryptor", async () => {
-    const file = await MajikFile.create({
+    const file = await MajikFile.createV3({
       data: plaintext,
       userId: "inspection-v3",
       identity: owner.identity,
@@ -221,7 +221,7 @@ describe("version-neutral MJKB inspection", () => {
   }, 120_000);
 
   it("recognizes an MJKS trailer without claiming to verify its signature", async () => {
-    const file = await MajikFile.create({
+    const file = await MajikFile.createV3({
       data: plaintext,
       userId: "inspection-signed",
       identity: owner.identity,

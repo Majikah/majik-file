@@ -1,12 +1,12 @@
 # MJKB V4 — CBOR Protocol Proposal
 
-**Status:** Draft proposal — not implemented  
+**Status:** Wire design implemented in the TypeScript facade; Rust parity and independent review remain open  
 **Target format byte:** 0x04  
 **Target SDK:** @majikah/majik-file 2.0.0  
 **Last updated:** 2026-12-13  
 **Companion plan:** [MASTERPLAN.md](../MASTERPLAN.md)
 
-This document describes the proposed MJKB V4 contract. It is a design baseline for review and implementation, not a claim that V4 files can currently be generated or read.
+This document records the MJKB V4 architectural rationale. The TypeScript implementation writes V4 by default through `MajikFile.create()` and decrypts V1–V4 through the public facade. This document is not proof of Rust interoperability, historical compatibility with archived release binaries, or independent cryptographic review.
 
 > **Normative wire contract:** The exact MJKB V4 header, deterministic CBOR schema, HKDF transcript, AAD bytes, nonce schedule, record framing, and final manifest are specified in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4_WIRE_SPEC.md). Once accepted, that document controls implementation; this proposal remains the architectural rationale and design history.
 
@@ -343,6 +343,6 @@ A V4 implementation is not release-ready until both SDKs pass the same fixtures:
 
 The wire decisions that were open in this proposal are now defined byte-for-byte in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4_WIRE_SPEC.md): the fixed 21-byte header, CBOR schema 1, deterministic encoding rules, suite and stream identifiers, recipient schema, KEM-key fingerprint, HKDF salt/info, wrapper AAD, metadata digest, chunk and manifest AAD, 1 MiB framing, nonce construction, resource limits, and final manifest.
 
-These decisions still require executable TypeScript known-answer vectors, Rust parity vectors, and review before the writer is enabled. This proposal is not a conformance test.
+These decisions have executable TypeScript implementation/tests and are used by the default facade writer. Rust parity vectors, provenance-backed historical fixtures, and independent cryptographic review remain required before a stable release. This proposal is not a substitute for conformance tests.
 
 The optional distribution manifest mapping multiple independently encrypted per-recipient outputs is intentionally deferred to Phase 5. It is not part of an individual MJKB container and is not required to decrypt one.

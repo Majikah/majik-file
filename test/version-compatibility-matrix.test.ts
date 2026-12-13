@@ -183,14 +183,14 @@ describe("cumulative MJKB predecessor compatibility matrix", () => {
       mimeType: MIME_TYPE,
     });
 
-    const v3Single = await MajikFile.create({
+    const v3Single = await MajikFile.createV3({
       data: PLAINTEXT,
       userId: "compatibility-matrix",
       identity: owner.identity,
       originalName: ORIGINAL_NAME,
       mimeType: MIME_TYPE,
     });
-    const v3Group = await MajikFile.create({
+    const v3Group = await MajikFile.createV3({
       data: PLAINTEXT,
       userId: "compatibility-matrix",
       identity: owner.identity,

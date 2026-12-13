@@ -12,9 +12,9 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 
 ### Architecture baseline
 - [x] Inspect current TypeScript repository structure and default branch.
-- [x] Record current MJKB V1/V2/V3 behavior and current V3 write default.
+- [x] Record current MJKB V1/V2/V3/V4 behavior, current V4 write default, and explicit V2/V3 compatibility writers.
 - [x] Identify existing streaming encryption and compression implementation.
-- [x] Record legacy XOR-based group CEK wrapping as V2/V3-only behavior.
+- [x] Record legacy XOR-based group CEK wrapping as V1–V3-only compatibility behavior.
 - [x] Identify Majik Key and Majik Signature reference APIs.
 - [x] Record Rust port parity requirement.
 - [x] Create and maintain MASTERPLAN.md.
@@ -265,7 +265,7 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Add optional re-signing of migrated containers.
 - [ ] Add createDistribution() shared and per-recipient modes.
 - [ ] Keep create() stable for one-file shared mode.
-- [ ] Make V4 writer the default only in the 2.0.0 release.
+- [x] Make V4 the default writer in the TypeScript `MajikFile` facade; retain explicit `createV2()` and `createV3()` compatibility writers (PR #22).
 - [ ] Add version-specific package exports.
 - [ ] Add V2 Majik Signature adapter and explicit async verification design.
 - [x] Document read-only inspection and its unauthenticated boundary (PR #16).
@@ -304,6 +304,22 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - Socket Security Project Report passed; PR Alerts completed as skipped because the change introduced no dependency diff.
 - This evidence is automated validation, not an independent cryptographic review.
 
+### PR #22 — V4 default writer and automatic reconstruction
+
+- [x] Make `MJKB_VERSION` identify the latest V4 wire format while retaining a separate V1/V2/V3 legacy JSON version list.
+- [x] Route all default `MajikFile.create()` calls through the V4 deterministic-CBOR shared-container writer.
+- [x] Preserve `createV2()` and add `createV3()` as explicit legacy compatibility writers.
+- [x] Keep custom `CompressionCodec` implementations off the fixed V4 suite; retain their V2 compatibility path and reject them clearly on V4/V3 paths.
+- [x] Route `MajikFile.decrypt()` through the authenticated V4 reader for shared and per-recipient V4 containers while preserving V1–V3 dispatch behavior.
+- [x] Stage in-memory V4 plaintext privately and return it only after final manifest, content digest, byte count, and exact EOF checks succeed.
+- [x] Make structural group detection and `canDecryptMJKB()` version-neutral for V4 recipient metadata.
+- [x] Add `fromJSONAndMigrateToV4()` and `fromJSONWithBlob(..., migrationOptions)` to reconstruct V1/V2/V3 binaries as new V4-backed records with source provenance.
+- [x] Authenticate already-V4 input through the final manifest before returning it from the reconstruction helper.
+- [x] Keep keyless/synchronous `fromJSON()` metadata-only; it cannot re-encrypt predecessor bytes without a source private identity and target public recipient policy.
+- [x] Add regression tests for V4-default creation, explicit V3 compatibility writing, facade V4 decryption, and authenticated legacy-record reconstruction.
+- [ ] Complete TypeScript/Rust byte-for-byte parity, provenance-backed historical V1–V3 fixtures, and independent cryptographic review before stable release.
+
+**Implementation evidence:** TypeScript facade wiring and tests are included in this PR. Full Node 22/24 CI, CodeQL, and Socket validation must pass on the final PR head before review readiness.
 ### PR #19 — two-pass V1/V2 streaming migration
 
 - `MajikFile.migrateToV4Adaptive()` now routes large V1/V2 Blobs to a version-compatible streaming decryptor rather than rejecting them.
@@ -328,18 +344,18 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 ### PR #17 — cumulative compatibility matrix and automatic V4 migration
 
 - The generated matrix uses the existing V1 mock legacy builder, `MajikFile.createV2()`, `MajikFile.create()`, and the explicit V4 shared-container writer.
-- V1–V3 are parsed and decrypted through the legacy/version-specific dispatcher; V4 is inspected with the version-neutral parser and decrypted through the explicit transactional V4 container reader.
+- V1–V3 are parsed and decrypted through the legacy/version-specific handlers; V4 is inspected with the version-neutral parser and decrypted through the authenticated V4 container reader used by `MajikFile.decrypt()`.
 - The V4 compatibility row proves the current reader handles every predecessor. Group fixtures also prove the owner and named recipient can decrypt V1, V2, V3, and V4 shared containers.
 - Runtime vectors are not historical release artifacts; the provenance-backed fixture corpus remains open.
 - `MajikFile.migrateToV4()` detects V1/V2/V3, authenticates/decrypts the exact source version, then writes one V4 shared container directly (no intermediate V3).
 - Migration supports a distinct source decrypting identity and new V4 owner/recipient policy.
 - Provenance records SHA-256 of the exact source artifact, source MJKB body, plaintext, and new V4 container. An old MJKS trailer is returned verbatim as unverified source-container-only evidence and is never attached to the target.
 - V4 inputs are already current and are rejected by the migration API rather than re-encrypted. Migration never overwrites the source.
-- A transactional streaming-to-storage migration overload and default V4 writer selection remain future increments.
+- A transactional streaming-to-storage migration overload for the high-level `MajikFile` instance factory remains future work; V4 default writer selection and authenticated facade decryption are completed by PR #22.
 
 ### PR #16 — read-only metadata inspection
 
-- `inspectMjkbWithProtocol()` parses the declared V1–V4 version and returns a common inspection result. The legacy decrypt dispatcher remains V1–V3-only; V4 decryption continues to use its explicit V4 container APIs.
+- `inspectMjkbWithProtocol()` parses the declared V1–V4 version and returns a common inspection result. The V1–V3 JSON dispatcher remains isolated from V4 CBOR; `MajikFile.decrypt()` routes V4 to the authenticated container reader.
 - `MajikFile.inspect()` accepts Blob, Uint8Array, or ArrayBuffer and recognizes a structurally sized optional MJKS trailer without claiming signature verification.
 - Missing legacy metadata is represented as null: V1 compression remains contextual, legacy single-recipient identity is not encoded, and V1–V3 original size is not stored in the binary payload.
 - V4 parsing validates the fixed header and deterministic-CBOR metadata, but does not authenticate encrypted records or the final manifest.
@@ -451,4 +467,4 @@ Copy this into every implementation PR and update it before merge:
 | [PR #18](https://github.com/Majikah/majik-file/pull/18) | 2026-12-13 | Adaptive transactional Blob migration with V3 streaming, narrowly classified memory-pressure fallback, source provenance, and verify-before-commit semantics | Merged |
 | [PR #19](https://github.com/Majikah/majik-file/pull/19) | 2026-12-13 | Rust/WASM streaming AES-256-GCM legacy decryptor, key-copy zeroization, and two-pass transactional V1/V2-to-V4 streaming migration | Merged — Node 22/24 Rust tests, typecheck, lint, integration tests and build; CodeQL JavaScript/TypeScript + Actions; Socket checks passed on `8646d430` |
 | [PR #20](https://github.com/Majikah/majik-file/pull/20) | 2026-12-13 | RustCrypto GHASH replacement, GCM KAT/differential tests, streaming fuzz harness, and explicit legacy metadata-integrity provenance | Merged — Node 22/24, CodeQL, Socket, and 60-second cargo-fuzz passed on final head `afd8d7c`; merge commit `5bf9f94` |
-| [PR #21](https://github.com/Majikah/majik-file/pull/21) | 2026-12-13 | Bound and strictly validate V1/V2 JSON payloads, canonical recipient key material, and direct resolver inputs; preserve the historical 101-entry read ceiling; add adversarial tests and external-review guide | Ready for review — Node 22/24, CodeQL, and Socket checks passed on implementation commit `661924d` |
+| [PR #21](https://github.com/Majikah/majik-file/pull/21) | 2026-12-13 | Bound and strictly validate V1/V2 JSON payloads, canonical recipient key material, and direct resolver inputs; preserve the historical 101-entry read ceiling; add adversarial tests and external-review guide | Merged — merge commit `fad21bd`; Node 22/24, CodeQL, and Socket checks passed |
