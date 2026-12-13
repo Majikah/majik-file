@@ -49,7 +49,6 @@
     "encrypted-files",
     "compression",
     "zstd",
-    "wasm-crypto",
     "mjkb",
     "secure-storage"
   ],
@@ -58,14 +57,11 @@
     "url": "https://github.com/Majikah/majik-file/issues"
   },
   "scripts": {
-    "build": "npm run build:legacy-gcm && tsc && node scripts/copy-legacy-gcm-loader.mjs",
+    "build": "tsc",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
     "test": "vitest run",
     "test:watch": "vitest",
-    "pretypecheck": "npm run build:legacy-gcm",
-    "pretest": "npm run build:legacy-gcm",
-    "build:legacy-gcm": "node scripts/build-legacy-gcm.mjs",
     "benchmark:v4": "node scripts/benchmark-v4.mjs",
     "release:check": "npm run build && npx tsc --noEmit && npx vitest run && npm pack --dry-run"
   },
