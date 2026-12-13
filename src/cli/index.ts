@@ -38,7 +38,7 @@ const require = createRequire(import.meta.url);
 const { version } = require("../../package.json") as { version: string };
 
 function parsePositiveInteger(value: string, label: string): number {
-  if (!/^\\d+$/.test(value)) {
+  if (!/^[0-9]+$/.test(value)) {
     throw new UsageError(`${label} must be a positive integer.`);
   }
   const parsed = Number(value);
