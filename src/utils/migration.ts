@@ -53,7 +53,9 @@ export function normalizeMajikFileV4MigrationOptions<
     targetIdentity: normalizeMajikFileEncryptionIdentity(options.targetIdentity),
     ...(options.recipients === undefined
       ? {}
-      : { recipients: options.recipients.map(normalizeMajikFileRecipient) }),
+      : { recipients: options.recipients.map((recipient, index) =>
+          normalizeMajikFileRecipient(recipient, `recipients[${index}]`),
+        ) }),
   };
 }
 
