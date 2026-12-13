@@ -17,6 +17,37 @@ The normative protocol is specified in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4_WIRE_SPE
 - JavaScript-side secret zeroization is best-effort. Do not describe garbage-collected JavaScript copies as guaranteed erased.
 - Rust currently contains the legacy streaming GCM core. It does not yet provide a Rust V4 encoder/decoder or establish TypeScript/Rust V4 interoperability.
 
+## Phase 9 hardening review status (2026-12-13)
+
+This section records an internal implementation review and automated regression coverage. It is not an independent cryptographic audit, certification, or assurance that the implementation is vulnerability-free.
+
+### Implementation evidence now present
+
+- [x] ML-KEM implicit-rejection and CEK-wrapper authentication failures converge on the same generic V4 decryption error; regression tests exercise both paths.
+- [x] Production recipient-wrap HKDF info and wrapper AAD use byte-exact, versioned transcript functions. Frozen tests cover the salt, info, derived wrapping key, wrapper AAD, metadata digest, chunk AAD, and manifest AAD.
+- [x] Each container receives a fresh random CEK and stream nonce base. Each recipient receives an independent KEM encapsulation and wrapper nonce. Record nonces are derived injectively from the 96-bit stream nonce base and 64-bit encoded record counter within that CEK.
+- [x] The final-manifest counter is reserved. The reader rejects invalid sequence, counter exhaustion, truncation, a missing manifest, and trailing bytes.
+- [x] Recipient shared secrets and wrapping keys are cleared in finally blocks; HKDF PRKs and AES/GCM implementation state are cleaned; prepared CEKs have an explicit destroy lifecycle. The source CSPRNG allocation is cleared after the handler clones it.
+- [x] Deterministic-CBOR parsing bounds encoded payload bytes, nesting, item counts, strings, schema fields, and recipient count. Header/payload lengths are checked before parsing.
+- [x] Zstandard frame tracking rejects dictionaries, skippable frames, concatenated frames, trailing bytes, malformed/reserved headers, and windows above the configured ceiling. The default window ceiling is 128 MiB.
+- [x] V4 in-memory `MajikFile.decrypt()` applies a default 100 MiB plaintext ceiling and accepts explicit `maxBytes`, transformed-byte, window, and expansion-ratio controls.
+- [x] V4 streaming readers accept `maxBytes`, `maxTransformedBytes`, `maxZstdWindowBytes`, and optional `maxExpansionRatio`. The caller must set an application-appropriate absolute output ceiling for untrusted input.
+- [x] Staged plaintext is committed only after the authenticated final manifest, digest/length checks, decompression finalization, and exact EOF; failure aborts staging.
+- [x] The CI workflow is configured to test Node 22/24, Rust legacy-GCM tests, TypeScript/build, package entrypoints/contents, and diagnostic V4 benchmark cases for 1, 10, and 33 participants.
+
+JavaScript zeroization remains best-effort. Runtime-managed copies and garbage-collected values cannot be guaranteed erased. Benchmarks and CI are implementation evidence, not a security measurement or independent review.
+
+### Remaining release blockers
+
+- [ ] No independent cryptographic review has been completed.
+- [ ] Rust V4 CBOR, key wrapping, record/container encoder/decoder, and cross-language conformance have not been implemented. The Rust workspace currently covers the legacy streaming GCM component only.
+- [ ] No browser-specific package entrypoint or supported browser matrix is defined; Node ESM import smoke tests do not establish browser compatibility.
+- [ ] Direct streaming consumers and the CLI still need an explicit, application-specific output-size policy; the library cannot infer the correct storage quota for every deployment.
+- [ ] No provenance-backed historical V1/V2/V3 container fixtures from released builds are available in the fixture corpus.
+- [ ] Sustained, coverage-guided TypeScript fuzzing of CBOR/header/record/Zstandard parsing remains open. Deterministic malformed-input tests are not a substitute.
+
+The release exit criteria are tracked in [MJKB_V4_RELEASE_CHECKLIST.md](./MJKB_V4_RELEASE_CHECKLIST.md). Do not describe internal review, CI, KATs, differential tests, or benchmark results as an external audit or release certification.
+
 ## Independent review checklist
 
 The items below are review questions. Checked implementation items in the protocol/compatibility history are not evidence of an independent audit.

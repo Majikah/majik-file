@@ -319,3 +319,12 @@ TypeScript MUST encode bytes Rust decodes, and Rust MUST encode bytes TypeScript
 Format byte `0x04`, payload schema 1, and the suite/stream identifiers above are immutable once accepted. Changes to record layout, nonce schedule, AAD transcript, manifest schema, deterministic CBOR profile, or key schedule MUST NOT silently reuse these identifiers. Wire-incompatible changes require a new MJKB format version. A separately versioned suite/stream profile is allowed only when the container framing and schema remain compatible and readers can unambiguously dispatch it.
 
 The TypeScript V4 writer, reader, and executable test vectors are implemented. Rust V4 parity, shared cross-language conformance vectors, provenance-backed historical fixtures, and independent cryptographic review remain outstanding release gates. Do not describe the two language implementations as interoperable until both directions and malformed-input parity are exercised against shared fixtures.
+
+
+## 13. Receiver-side resource policy and counter exhaustion
+
+The V4 wire format uses unsigned 64-bit fields for original and transformed byte counts. These field widths are not a recommendation to accept arbitrarily large plaintext. A receiver MUST apply local resource limits appropriate to its storage quota, memory budget, and trust boundary.
+
+The TypeScript in-memory `MajikFile.decrypt()` facade defaults to a 100 MiB plaintext ceiling. The composable streaming API accepts caller-supplied `maxBytes` and `maxTransformedBytes`; applications SHOULD set these values for every untrusted input. `maxExpansionRatio` is an optional additional decompression-bomb policy, not a replacement for an absolute output limit. The TypeScript Zstandard window ceiling defaults to 128 MiB and may be lowered by the caller. The manifest's authenticated original size is an equality check against observed output, not permission to allocate that size eagerly.
+
+The 64-bit record index field carries an unsigned 32-bit counter value. The final-manifest counter is reserved from the same sequence. At most (2^{32}-1) data records are permitted: data counters range from 0 through (2^{32}-2), and the final manifest uses counter (2^{32}-1). Implementations MUST reject any additional data record or counter wrap and MUST NOT reuse a nonce under the same CEK.

@@ -73,7 +73,7 @@ const plaintext = await MajikFile.decrypt(encryptedBlob, {
 });
 ~~~
 
-The decryption method returns the complete plaintext in a Uint8Array. Use the streaming namespace for bounded-memory workflows.
+The decryption method returns the complete plaintext in a Uint8Array. For MJKB V4, this in-memory facade enforces a default 100 MiB plaintext limit; pass `maxBytes` to set an explicit application ceiling. Use the streaming namespace for larger, bounded-memory workflows.
 
 ## Protocol and compatibility
 
@@ -90,7 +90,7 @@ V1 and V2 authenticate the encrypted body, but their JSON metadata is not bound 
 
 ## Streaming
 
-The high-level create() facade returns an instance containing the complete encrypted binary in memory. For bounded-memory V4 processing, use the composable streaming APIs in the exported MJKBV4 namespace. Decryption requires a transactional staging sink; plaintext is committed only after the authenticated final manifest, digest, lengths, decompression, and end-of-input checks succeed.
+The high-level create() facade returns an instance containing the complete encrypted binary in memory. For bounded-memory V4 processing, use the composable streaming APIs in the exported MJKBV4 namespace. Decryption requires a transactional staging sink; plaintext is committed only after the authenticated final manifest, digest, lengths, decompression, and end-of-input checks succeed. Direct V4 streaming readers require callers to set `maxBytes` for untrusted input; `maxExpansionRatio` is an optional additional compression-bomb policy.
 
 The older encryptReaderToWriter() and decryptReaderToWriter() functions are **MJKB V3 compatibility APIs**, not V4 writers/readers.
 
@@ -106,6 +106,8 @@ The `@majikah/majik-file/utils` subpath provides MajikKey-to-identity conversion
 - [MJKB V1 legacy specification](./docs/MJKB_V1_LEGACY_SPEC.md) — historical V1 format.
 - [Compatibility guide](./docs/COMPATIBILITY.md) — reader support, migration behavior, and fixture provenance.
 - [Security review](./docs/SECURITY_REVIEW.md) — implementation boundaries and independent review checklist.
+- [Majik Message migration notes](./docs/MAJIK_MESSAGE_MIGRATION.md) — downstream attachment rollout and storage migration guidance.
+- [V4 release checklist](./docs/MJKB_V4_RELEASE_CHECKLIST.md) — hardening gates, benchmark rehearsal, and release procedure.
 - [Contributing](./CONTRIBUTING.md) — development setup and validation commands.
 
 ## Implementation status
