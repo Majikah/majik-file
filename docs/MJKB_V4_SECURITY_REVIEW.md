@@ -80,6 +80,8 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 - [x] V3 stream migration authenticates the source final manifest and verifies source/target plaintext digest equality before committing staged V4 output (PR #18).
 - [x] V1/V2 two-pass migration validates the original single-message GCM tag in both passes, compares exact plaintext size/digest, bounds built-in Zstandard streaming, and aborts staged V4 output on failure (PR #19 automated tests).
 - [x] Migration provenance distinguishes encrypted-body authentication from source metadata integrity: V1/V2 JSON metadata is not bound to GCM; V3 payload metadata is transcript-bound (PR #20 regression tests).
+- [x] The streaming GCM implementation uses RustCrypto GHASH 0.6.0 with underlying POLYVAL zeroization enabled; AES-256-GCM KAT and differential tests passed on Node 22/24 CI (PR #20).
+- [x] The bounded legacy GCM fuzz target completed its configured 60-second run on the PR #20 head without a crash artifact. This is fuzz evidence, not a substitute for sustained fuzzing or independent review.
 - [x] Rust/WASM constructor zeroizes copied key/nonce slices; migration reuses only the separately held, finally-zeroized JS key for the second pass (PR #19 automated test).
 - [ ] Independently review the Rust/WASM AES-CTR/GHASH stream sequencing, provisional-plaintext lifecycle, and two-pass transactional migration before release. RustCrypto GHASH reduces custom crypto code but does not constitute an independent audit.
 - [ ] V4 export migration must require authenticated V4 final-manifest validation before release integration.

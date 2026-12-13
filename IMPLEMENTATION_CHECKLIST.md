@@ -276,10 +276,16 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - Replace the hand-written GHASH field multiplication with RustCrypto GHASH 0.6.0; its `zeroize` feature forwards to the underlying POLYVAL state.
 - Keep the stream framing/tag-retention logic explicit and preserve one whole-message GCM authentication boundary for V1/V2.
 - Add AES-256-GCM fixed known-answer coverage and deterministic randomized differential tests against the separate AES-GCM 0.10.3 one-shot implementation across arbitrary chunk boundaries.
-- Add a libFuzzer target for arbitrary message bytes, chunk schedules, and ciphertext/tag mutations, with scheduled and PR-triggered CI execution.
-- Add `sourceMetadataIntegrity` to migration provenance. V1/V2 report `not-bound-to-source-aead` because their legacy JSON payload is not passed as GCM AAD; V3 reports `bound-to-source-aead` because its payload hash is included in authenticated stream transcripts.
-- Test that editing a V2 filename without changing the ciphertext/tag still authenticates the body, and that provenance explicitly reports metadata as unbound. Test V3 provenance reports metadata as AEAD-bound.
-- Keep external independent cryptographic review and provenance-backed historical V1/V2 fixtures as release gates.
+- [x] Add a libFuzzer target for arbitrary message bytes, chunk schedules, and ciphertext/tag mutations, with scheduled and PR-triggered CI execution.
+- [x] Add `sourceMetadataIntegrity` to migration provenance. V1/V2 report `not-bound-to-source-aead` because their legacy JSON payload is not passed as GCM AAD; V3 reports `bound-to-source-aead` because its payload hash is included in authenticated stream transcripts.
+- [x] Test that editing a V2 filename without changing the ciphertext/tag still authenticates the body, and that provenance explicitly reports metadata as unbound. Test V3 provenance reports metadata as AEAD-bound.
+- [ ] Keep external independent cryptographic review and provenance-backed historical V1/V2 fixtures as release gates.
+
+**Validation on exact PR #20 head `a641e7e5`:**
+- Node 22 and Node 24: Rust tests, TypeScript type-check, lint, migration/integration tests, and build passed.
+- CodeQL JavaScript/TypeScript and Actions passed.
+- Socket Security Pull Request Alerts and Project Report passed.
+- Nightly `cargo-fuzz` legacy GCM target completed its configured 60-second run successfully with no crash artifact.
 
 ### PR #19 — two-pass V1/V2 streaming migration
 
@@ -427,4 +433,4 @@ Copy this into every implementation PR and update it before merge:
 | [PR #17](https://github.com/Majikah/majik-file/pull/17) | 2026-12-13 | Automatic authenticated V1/V2/V3-to-V4 migration, source-only MJKS provenance, V4 structural validation, and cumulative runtime-generated predecessor compatibility matrix | Merged |
 | [PR #18](https://github.com/Majikah/majik-file/pull/18) | 2026-12-13 | Adaptive transactional Blob migration with V3 streaming, narrowly classified memory-pressure fallback, source provenance, and verify-before-commit semantics | Merged |
 | [PR #19](https://github.com/Majikah/majik-file/pull/19) | 2026-12-13 | Rust/WASM streaming AES-256-GCM legacy decryptor, key-copy zeroization, and two-pass transactional V1/V2-to-V4 streaming migration | Merged — Node 22/24 Rust tests, typecheck, lint, integration tests and build; CodeQL JavaScript/TypeScript + Actions; Socket checks passed on `8646d430` |
-| [PR #20](https://github.com/Majikah/majik-file/pull/20) | 2026-12-13 | RustCrypto GHASH replacement, GCM KAT/differential tests, streaming fuzz harness, and explicit legacy metadata-integrity provenance | Validation pending |
+| [PR #20](https://github.com/Majikah/majik-file/pull/20) | 2026-12-13 | RustCrypto GHASH replacement, GCM KAT/differential tests, streaming fuzz harness, and explicit legacy metadata-integrity provenance | Ready for review — Node 22/24, CodeQL, Socket, and 60-second cargo-fuzz job passed on `a641e7e5` |
