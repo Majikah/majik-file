@@ -55,3 +55,13 @@ export {
   MJKB_V4_DEFAULT_ZSTD_COMPRESSION_LEVEL,
 } from "./stream.js";
 export { MjkbV4ZstdFrameTracker } from "./zstd-frame-tracker.js";
+
+export {
+  MjkbV4RecipientKeyHandler,
+} from "./recipient-key-handler.js";
+export type {
+  MjkbV4PreparedSharedKeys,
+  MjkbV4PrepareSharedInput,
+  MjkbV4RecipientKeyEnvelope,
+  MjkbV4RecipientKeyHandlerOptions,
+} from "./recipient-key-handler.js";

@@ -1,10 +1,8 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import type { KeyId } from "@majikah/majik-key";
 import { MajikFileError } from "../../error.js";
-import {
-  HKDF_SHA256_HANDLER,
-  HKDF_SHA256_ID,
-} from "../kdf/hkdf-sha256.js";
+import { HKDF_SHA256_HANDLER } from "../kdf/hkdf-sha256.js";
+import type { KeyDerivationHandler } from "../kdf/handler.js";
 
 export const MJKB_V4_FORMAT_VERSION = 0x04;
 export const MJKB_V4_HEADER_BYTES = 21;
@@ -327,17 +325,18 @@ export function buildMjkbV4RecipientWrapAad(
 export async function deriveMjkbV4RecipientWrappingKey(
   kemSharedSecret: Uint8Array,
   context: MjkbV4RecipientTranscriptContext,
+  handler: KeyDerivationHandler = HKDF_SHA256_HANDLER,
 ): Promise<Uint8Array> {
   assertByteArray(kemSharedSecret, "KEM shared secret");
   assertNonEmptyBytes(kemSharedSecret, "KEM shared secret", 65_536);
-  const key = await HKDF_SHA256_HANDLER.derive({
+  const key = await handler.derive({
     inputKeyMaterial: kemSharedSecret,
     salt: buildMjkbV4RecipientWrapKeySalt(context),
     info: buildMjkbV4RecipientWrapKeyInfo(context),
     length: 32,
   });
   if (!(key instanceof Uint8Array) || key.byteLength !== 32) {
-    failInvalid("HKDF handler " + HKDF_SHA256_ID + " returned an invalid key length");
+    failInvalid("KDF handler " + handler.id + " returned an invalid key length");
   }
   return key;
 }
