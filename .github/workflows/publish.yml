@@ -32,6 +32,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Build package before npm publish
+        run: npm run build
+
+      - name: Verify CLI executable
+        run: test -f dist/cli/index.js
+
       - name: Verify tag matches package version
         run: |
           PACKAGE_VERSION="$(node -p "require('./package.json').version")"
