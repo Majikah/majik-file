@@ -282,23 +282,23 @@ describe("HKDF-SHA-256 KeyDerivationHandler", () => {
     expect(content).not.toEqual(wrapping);
   });
 
-  it("rejects empty input key material and lengths outside the RFC bound", async () => {
-    await expect(
+  it("rejects empty input key material and lengths outside the RFC bound", () => {
+    expect(() =>
       HKDF_SHA256_HANDLER.derive({
         inputKeyMaterial: new Uint8Array(),
         salt: new Uint8Array(),
         info: new Uint8Array(),
         length: 32,
       }),
-    ).rejects.toThrow(/inputKeyMaterial must not be empty/);
-    await expect(
+    ).toThrow(/inputKeyMaterial must not be empty/);
+    expect(() =>
       HKDF_SHA256_HANDLER.derive({
         inputKeyMaterial: new Uint8Array([1]),
         salt: new Uint8Array(),
         info: new Uint8Array(),
         length: HKDF_SHA256_MAX_OUTPUT_BYTES + 1,
       }),
-    ).rejects.toThrow(/cannot exceed/);
+    ).toThrow(/cannot exceed/);
   });
 
   it("registers the HKDF implementation under kdf:", () => {
