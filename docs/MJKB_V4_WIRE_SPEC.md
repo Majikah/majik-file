@@ -124,7 +124,7 @@ The KEM public key itself is not serialized. The recipient's local identity supp
 
 KEM public-key fingerprint:
 
-`SHA-256(ASCII("MajikFile/MJKB/V4/KEM-PUBLIC-KEY/v1\\0") || LP16(UTF8(kemKeyId)) || LP32(rawKemPublicKey))`
+`SHA-256(ASCII("MajikFile/MJKB/V4/KEM-PUBLIC-KEY/v1") || 0x00 || LP16(UTF8(kemKeyId)) || LP32(rawKemPublicKey))`
 
 `LP16(x)` is a two-byte unsigned big-endian byte length followed by x. `LP32(x)` is a four-byte unsigned big-endian byte length followed by x. Lengths count bytes, not characters.
 
@@ -182,13 +182,13 @@ Derive a 32-byte recipient wrapping key with RFC 5869 HKDF-SHA-256:
 - `info`: exact concatenation below.
 - `L`: 32 bytes.
 
-`info = ASCII("MajikFile/MJKB/V4/recipient-wrap-key/v1\\0") || 0x04 || LP16(UTF8(suiteId)) || containerId[16] || LP16(UTF8(identityFingerprint)) || LP16(UTF8(identityPublicKey)) || LP16(UTF8(kemKeyId)) || kemKeyFingerprint[32] || SHA-256(encapsulation)[32]`
+`info = ASCII("MajikFile/MJKB/V4/recipient-wrap-key/v1") || 0x00 || 0x04 || LP16(UTF8(suiteId)) || containerId[16] || LP16(UTF8(identityFingerprint)) || LP16(UTF8(identityPublicKey)) || LP16(UTF8(kemKeyId)) || kemKeyFingerprint[32] || SHA-256(encapsulation)[32]`
 
 No implicit string normalization, JSON serialization, CBOR serialization, delimiter joining, or host-endian integers are permitted in this transcript.
 
 ### 5.4 Exact wrapper AAD
 
-`wrapperAAD = ASCII("MajikFile/MJKB/V4/recipient-wrap-aad/v1\\0") || 0x04 || LP16(UTF8(suiteId)) || containerId[16] || LP16(UTF8(identityFingerprint)) || LP16(UTF8(identityPublicKey)) || LP16(UTF8(kemKeyId)) || kemKeyFingerprint[32] || SHA-256(encapsulation)[32] || LP16(UTF8(wrappingAlgorithmId))`
+`wrapperAAD = ASCII("MajikFile/MJKB/V4/recipient-wrap-aad/v1") || 0x00 || 0x04 || LP16(UTF8(suiteId)) || containerId[16] || LP16(UTF8(identityFingerprint)) || LP16(UTF8(identityPublicKey)) || LP16(UTF8(kemKeyId)) || kemKeyFingerprint[32] || SHA-256(encapsulation)[32] || LP16(UTF8(wrappingAlgorithmId))`
 
 Encrypt the 32-byte CEK with AES-256-GCM using the derived wrapping key, the recipient's 12-byte wrapper nonce, and this AAD. Serialize the 32-byte ciphertext followed by the 16-byte tag.
 
@@ -198,17 +198,17 @@ A wrapper MUST fail authentication if transplanted to another container, suite, 
 
 After assembling the fixed header and complete CBOR payload, compute:
 
-`metadataDigest = SHA-256(ASCII("MajikFile/MJKB/V4/metadata-digest/v1\\0") || header[21] || payloadBytes)`
+`metadataDigest = SHA-256(ASCII("MajikFile/MJKB/V4/metadata-digest/v1") || 0x00 || header[21] || payloadBytes)`
 
 The 21 bytes include magic, version, nonce base, and CBOR payload length. This binds the complete public metadata, stream nonce base, and all recipient wrapper bytes.
 
 For a data record with counter `i` and serialized ciphertext length `ciphertextLength`:
 
-`chunkAAD = ASCII("MajikFile/MJKB/V4/chunk-aad/v1\\0") || metadataDigest[32] || U64BE(i) || U32BE(ciphertextLength)`
+`chunkAAD = ASCII("MajikFile/MJKB/V4/chunk-aad/v1") || 0x00 || metadataDigest[32] || U64BE(i) || U32BE(ciphertextLength)`
 
 For the final manifest with counter `chunkCount` and ciphertext length `ciphertextLength`:
 
-`manifestAAD = ASCII("MajikFile/MJKB/V4/manifest-aad/v1\\0") || metadataDigest[32] || U64BE(chunkCount) || U32BE(ciphertextLength)`
+`manifestAAD = ASCII("MajikFile/MJKB/V4/manifest-aad/v1") || 0x00 || metadataDigest[32] || U64BE(chunkCount) || U32BE(ciphertextLength)`
 
 Ciphertext length includes the 16-byte GCM tag. `U64BE` and `U32BE` are unsigned big-endian encodings. The record type is domain-separated by the distinct AAD prefix.
 
@@ -250,7 +250,7 @@ It uses the content CEK, nonce counter `chunkCount`, and manifest AAD from §6. 
 | 3 | unsigned integer | Total transformed-stream byte length |
 | 4 | byte string, 32 bytes | SHA-256 digest of original, uncompressed plaintext |
 
-Manifest plaintext is at most 4,096 bytes; ciphertext length equals plaintext length plus 16. Its chunk count and original size MUST equal the container values/observations. Transformed-stream length MUST equal the sum of authenticated data chunk plaintext lengths.
+Manifest plaintext is at most 4,096 bytes; ciphertext length MUST be between 17 and 4,112 bytes and equals plaintext length plus 16. Its chunk count and original size MUST equal the container values/observations. Transformed-stream length MUST equal the sum of authenticated data chunk plaintext lengths.
 
 For an empty, uncompressed file, there are zero data records, stream size is zero, and the manifest uses counter zero. A compressed empty file is valid only when the resulting single Zstandard frame is non-empty and the manifest records its actual transformed length.
 

@@ -131,7 +131,6 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 ### TypeScript CBOR and shared-mode implementation
 
 - [ ] Implement CBOR encoder and strict decoder.
-- [ ] Implement CBOR encoder and strict decoder.
 - [ ] Encode cryptographic fields as native CBOR byte strings.
 - [ ] Enforce input size, nesting, item count, and payload limits.
 - [ ] Implement V4 header parser/writer.
