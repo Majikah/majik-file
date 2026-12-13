@@ -7,6 +7,9 @@ on:
   pull_request:
     paths:
       - "rust/legacy-gcm/**"
+      - "src/core/cbor/**"
+      - "src/protocol/v4/**"
+      - "test/mjkb-v4-*"
       - ".github/workflows/security-fuzz.yml"
 
 permissions:
@@ -17,6 +20,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  v4-parser-adversarial-smoke:
+    name: V4 parser adversarial smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Exercise bounded malformed CBOR and record inputs
+        run: >
+          npx vitest run
+          test/mjkb-v4-cbor.test.ts
+          test/mjkb-v4-framing.test.ts
   legacy-gcm-fuzz:
     runs-on: ubuntu-latest
     timeout-minutes: 15

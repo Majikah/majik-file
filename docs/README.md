@@ -11,3 +11,6 @@ This directory contains protocol, compatibility, cryptographic-handler, and secu
 | [Security Review](./SECURITY_REVIEW.md) | Current implementation boundaries, threat considerations, and independent review checklist. |
 
 The user-facing API is documented in the root [API_REFERENCE.md](../API_REFERENCE.md). Start with the root [README](../README.md) for installation and the minimal create/decrypt workflow.
+
+| [Majik Message migration notes](./MAJIK_MESSAGE_MIGRATION.md) | Integration guidance for downstream Majik Message and MajikMessageFile consumers. |
+| [V4 Release Checklist](./MJKB_V4_RELEASE_CHECKLIST.md) | Release gates, benchmark rehearsal, artifact checks, and version/tag procedure. |
