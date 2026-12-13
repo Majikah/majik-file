@@ -421,7 +421,7 @@ mod tests {
         let nonce = [0x27; 12];
         let ciphertext = encrypted(b"x", &key, &nonce);
         let mut decryptor = Aes256GcmStreamDecryptor::new(&key, &nonce).unwrap();
-        let mut buffer = [0u8; 32];
+        let mut buffer = [0u8; 33];
         let _ = decryptor.update_into(&ciphertext, &mut buffer).unwrap();
         let mut final_buffer = [0u8; 16];
         decryptor.finalize_into(&mut final_buffer).unwrap();
