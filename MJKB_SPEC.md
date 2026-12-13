@@ -510,7 +510,7 @@ The V2 payload contains:
 - **m:** MIME type or null.
 - Either **mlKemCipherText** for single-recipient mode or **keys** for group mode.
 
-V2 implementations may support a registered application-level compression codec identified by **ca**. A reader MUST NOT silently substitute a different codec when an explicit, unsupported identifier is present.
+V2 implementations may support a configured application-level compression codec identified by **ca**. A reader MUST NOT silently substitute a different codec when an explicit, unsupported identifier is present.
 
 ### 9.3 Authentication Boundary
 
@@ -1003,8 +1003,8 @@ Important current limits include:
 |---|---:|---:|
 | JSON / CBOR payload | 1 MiB JSON parser ceiling | 4 MiB CBOR maximum |
 | Recipients | V1/V2 parser: 1–101 group entries | Shared: 1–33; per-recipient: exactly 1 |
-| Filename | Legacy parser ceiling 16 KiB UTF-8 | 1,024 UTF-8 bytes |
-| MIME type | Legacy parser ceiling 4 KiB UTF-8 | 255 UTF-8 bytes |
+| Filename | V1/V2 parser ceiling: 16 KiB UTF-8; V3 limit is implementation-specific | 1,024 UTF-8 bytes |
+| MIME type | V1/V2 parser ceiling: 4 KiB UTF-8; V3 limit is implementation-specific | 255 UTF-8 bytes |
 | Chunk size | V3: 64 KiB–8 MiB | Exactly 1 MiB |
 | Data chunk count | V3 stream implementation limits apply | At most 2³²−1 |
 | Manifest | V3 fixed 56-byte clear manifest plus tag | At most 4,096-byte plaintext encrypted manifest |
