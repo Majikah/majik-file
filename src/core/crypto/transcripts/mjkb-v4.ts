@@ -150,6 +150,14 @@ function encodeU32(value: number, label: string): Uint8Array {
   );
 }
 
+function decodeU64(bytes: Uint8Array): bigint {
+  let value = 0n;
+  for (const byte of bytes) {
+    value = (value << 8n) | BigInt(byte);
+  }
+  return value;
+}
+
 function encodeU64(value: number | bigint, label: string): Uint8Array {
   let number: bigint;
   if (typeof value === "number") {
@@ -385,9 +393,7 @@ export function deriveMjkbV4StreamNonce(
 ): Uint8Array {
   assertExactBytes(nonceBase, MJKB_V4_NONCE_BYTES, "nonceBase");
   const encodedCounter = encodeU64(counter, "record counter");
-  const numericCounter = BigInt(
-    Array.from(encodedCounter, (byte) => byte.toString(16).padStart(2, "0")).join("") || "0",
-  );
+  const numericCounter = decodeU64(encodedCounter);
   if (numericCounter > MJKB_V4_MAX_RECORD_COUNTER) {
     failInvalid("MJKB V4 record counter exceeds the protocol maximum");
   }
@@ -412,17 +418,15 @@ export function buildMjkbV4ChunkAad(
   ) {
     failInvalid("Chunk ciphertext length is outside the MJKB V4 protocol bounds");
   }
-  const index = BigInt(encodeU64(chunkIndex, "chunk index").reduce(
-    (value, byte) => (value << 8n) | BigInt(byte),
-    0n,
-  ));
+  const indexBytes = encodeU64(chunkIndex, "chunk index");
+  const index = decodeU64(indexBytes);
   if (index > MJKB_V4_MAX_RECORD_COUNTER) {
     failInvalid("Chunk index exceeds the MJKB V4 record counter maximum");
   }
   return concatBytes(
     domainPrefix(DOMAIN.CHUNK_AAD),
     metadataDigest,
-    encodeU64(index, "chunk index"),
+    indexBytes,
     encodeU32(ciphertextLength, "chunk ciphertext length"),
   );
 }
@@ -441,17 +445,15 @@ export function buildMjkbV4ManifestAad(
   ) {
     failInvalid("Manifest ciphertext length is outside the MJKB V4 protocol bounds");
   }
-  const count = BigInt(encodeU64(chunkCount, "manifest chunk count").reduce(
-    (value, byte) => (value << 8n) | BigInt(byte),
-    0n,
-  ));
+  const countBytes = encodeU64(chunkCount, "manifest chunk count");
+  const count = decodeU64(countBytes);
   if (count > MJKB_V4_MAX_RECORD_COUNTER) {
     failInvalid("Manifest chunk count exceeds the MJKB V4 record counter maximum");
   }
   return concatBytes(
     domainPrefix(DOMAIN.MANIFEST_AAD),
     metadataDigest,
-    encodeU64(count, "manifest chunk count"),
+    countBytes,
     encodeU32(ciphertextLength, "manifest ciphertext length"),
   );
 }
