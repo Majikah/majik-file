@@ -22,7 +22,18 @@ The library is platform-neutral. It does not manage accounts, persist keys, uplo
 npm install @majikah/majik-file
 ~~~
 
-Requires Node.js 22.12 or later. The package is written in TypeScript and publishes declaration files.
+Requires Node.js 22.12 or later. The package is written in TypeScript and publishes declaration files. Installing it also installs the `mjkb` command-line executable.
+
+## Command-line interface
+
+~~~bash
+npx mjkb --help
+npx mjkb encrypt ./report.pdf --key ./owner.mjkkey
+npx mjkb decrypt ./report.pdf.mjkb --key ./recipient.mjkkey
+npx mjkb inspect ./report.pdf.mjkb
+~~~
+
+The CLI accepts encrypted Majik Key JSON and native `.mjkkey` account files. It supports streaming V4 operations and V1–V3 compatibility reads. See the [CLI guide](./CLI_README.md) for commands, passphrase handling, limits, and security behavior.
 
 ## Quick start
 
