@@ -40,6 +40,8 @@ Decrypt APIs accept an unlocked MajikKey instance or the minimal identity object
 type MajikFileDecryptIdentity = {
   fingerprint: MajikKeyFingerprint;
   mlKemSecretKey: Uint8Array;
+  publicKey?: MajikKeyAddress;
+  mlKemPublicKey?: Uint8Array;
 };
 ~~~
 
@@ -67,8 +69,8 @@ Creates a shared-mode MJKB V4 file. The owner is included as an explicit recipie
 |---|---|
 | data | Plaintext as Uint8Array or ArrayBuffer. |
 | userId | Required record owner identifier. |
-| identity | Owner's public Majik Key identity and ML-KEM public key. |
-| recipients | Optional additional public recipients. |
+| identity | Owner's public Majik Key identity and ML-KEM public key, or a MajikKey instance. |
+| recipients | Optional additional public recipients or MajikKey instances. |
 | originalName, mimeType | Optional metadata; MIME type may be inferred from the filename. |
 | id | Optional record ID; generated when omitted. |
 | compressionLevel | Zstandard level 1–22; defaults to 6. |
