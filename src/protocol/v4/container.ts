@@ -375,6 +375,12 @@ export async function decryptMjkbV4SharedContainer(
         onProgress: options.onProgress,
       },
     );
+  } catch (error) {
+    // Recipient selection/CEK unwrap happens before the stream engine owns
+    // the staging sink. Abort here so every high-level failure is explicitly
+    // left unpublished.
+    await Promise.resolve(staging.abort(error)).catch(() => undefined);
+    throw error;
   } finally {
     secureFill(contentKey);
     await prefixReader.close();

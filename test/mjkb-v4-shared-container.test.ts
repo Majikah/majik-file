@@ -176,7 +176,7 @@ describe("MJKB V4 complete shared container", () => {
     await expect(
       decryptMjkbV4SharedContainer(output.result(), staging.sink, outsider.fullIdentity),
     ).rejects.toMatchObject({ code: "DECRYPTION_FAILED" });
-    expect(staging.state()).toEqual({ committed: false, aborted: false });
+    expect(staging.state()).toEqual({ committed: false, aborted: true });
     expect(staging.bytes()).toHaveLength(0);
   });
 
