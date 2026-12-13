@@ -281,11 +281,9 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Test that editing a V2 filename without changing the ciphertext/tag still authenticates the body, and that provenance explicitly reports metadata as unbound. Test V3 provenance reports metadata as AEAD-bound.
 - [ ] Keep external independent cryptographic review and provenance-backed historical V1/V2 fixtures as release gates.
 
-**Validation on exact PR #20 head `a641e7e5`:**
-- Node 22 and Node 24: Rust tests, TypeScript type-check, lint, migration/integration tests, and build passed.
-- CodeQL JavaScript/TypeScript and Actions passed.
-- Socket Security Pull Request Alerts and Project Report passed.
-- Nightly `cargo-fuzz` legacy GCM target completed its configured 60-second run successfully with no crash artifact.
+**Validation evidence:**
+- Implementation commit `a641e7e5`: Node 22 and Node 24 Rust tests, TypeScript type-check, lint, migration/integration tests, and build passed.
+- The final docs-inclusive head `17369165` was also revalidated: Node 22/24 CI, CodeQL JavaScript/TypeScript and Actions, Socket Security Pull Request Alerts and Project Report, and the nightly `cargo-fuzz` legacy GCM target's configured 60-second run all passed with no crash artifact.
 
 ### PR #19 — two-pass V1/V2 streaming migration
 
