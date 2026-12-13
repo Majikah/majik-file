@@ -78,6 +78,9 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 - [x] V1/V2/V3 migration requires successful version-specific authenticated decryption/decompression before V4 output creation (PR #17).
 - [x] Original MJKS signature bytes remain source-only, unverified evidence and are not attached to migrated output (PR #17).
 - [x] V3 stream migration authenticates the source final manifest and verifies source/target plaintext digest equality before committing staged V4 output (PR #18).
+- [x] V1/V2 two-pass migration validates the original single-message GCM tag in both passes, compares exact plaintext size/digest, bounds built-in Zstandard streaming, and aborts staged V4 output on failure (PR #19 automated tests).
+- [x] Rust/WASM constructor zeroizes copied key/nonce slices; migration reuses only the separately held, finally-zeroized JS key for the second pass (PR #19 automated test).
+- [ ] Independently review the custom incremental AES/CTR/GHASH implementation and provisional-plaintext lifecycle before release.
 - [ ] Independently review the new Rust/WASM V1/V2 streaming GCM implementation, provisional-plaintext lifecycle, and two-pass transactional migration before release.
 - [ ] V4 export migration must require authenticated V4 final-manifest validation before release integration.
 - [ ] Confirm legacy reader behavior remains unchanged by V4 handler registration in a separate security review.

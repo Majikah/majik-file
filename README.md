@@ -197,7 +197,8 @@ pass's size and digest before the destination can commit.
 The V1/V2 AES-GCM implementation is a small Rust/WASM module built around
 RustCrypto's AES block cipher and a fixed-loop, masked GHASH implementation.
 It keeps the final 16-byte tag, compares tags
-in constant time, and zeroizes its state on drop. Chunks emitted before tag
+in constant time, zeroizes the WASM key/nonce input copies during construction,
+and zeroizes its cryptographic state on drop. Chunks emitted before tag
 verification are **provisional plaintext**, not authenticated output. They
 must remain inside the migration pipeline; the destination is unpublished and
 is aborted if the tag, decompressor, digest, or V4 writer fails. V1/V2
