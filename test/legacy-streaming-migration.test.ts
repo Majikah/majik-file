@@ -80,6 +80,35 @@ function createDestination() {
   };
 }
 
+function rewriteV2OriginalName(binary: Uint8Array): { binary: Uint8Array; name: string } {
+  const output = binary.slice();
+  const payloadLength = new DataView(
+    output.buffer,
+    output.byteOffset + 17,
+    4,
+  ).getUint32(0, false);
+  const payloadStart = 21;
+  const payloadEnd = payloadStart + payloadLength;
+  const payload = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(
+      output.subarray(payloadStart, payloadEnd),
+    ),
+  ) as Record<string, unknown>;
+
+  if (typeof payload.n !== "string" || payload.n.length === 0) {
+    throw new Error("Test V2 source has no filename metadata");
+  }
+
+  const name = "X" + payload.n.slice(1);
+  payload.n = name;
+  const encoded = new TextEncoder().encode(JSON.stringify(payload));
+  if (encoded.byteLength !== payloadLength) {
+    throw new Error("V2 metadata test rewrite must preserve the JSON payload length");
+  }
+  output.set(encoded, payloadStart);
+  return { binary: output, name };
+}
+
 function appendMjksSignature(binary: Uint8Array, signatureJson: Uint8Array): Uint8Array {
   const trailer = new Uint8Array(signatureJson.byteLength + 8);
   trailer.set(signatureJson);
@@ -193,6 +222,7 @@ describe("streaming migration of legacy MJKB V1/V2 containers", () => {
       targetVersion: 4,
       sourcePlaintextSha256: sha256Hex(PLAINTEXT),
       sourceDecryption: "authenticated",
+      sourceMetadataIntegrity: "not-bound-to-source-aead",
     });
     expect(result.provenance.targetContainerSha256).toBe(sha256Hex(migrated));
     return { result, destination, migrated };
@@ -231,6 +261,38 @@ describe("streaming migration of legacy MJKB V1/V2 containers", () => {
     await assertV4Decrypts(single.migrated, owner.identity, PLAINTEXT);
     await assertV4Decrypts(group.migrated, recipient.identity, PLAINTEXT);
   }, 300_000);
+
+  it("reports that V2 JSON metadata is not authenticated by the legacy GCM tag", async () => {
+    const changed = rewriteV2OriginalName(v2Single);
+    const destination = createDestination();
+    const result = await MajikFile.migrateToV4Adaptive(
+      new Blob([changed.binary]),
+      destination.sink,
+      {
+        sourceIdentity: owner.identity,
+        targetIdentity: owner.encryptionIdentity,
+        maxInMemoryBytes: 1,
+      },
+    );
+
+    expect(result.provenance.sourceDecryption).toBe("authenticated");
+    expect(result.provenance.sourceMetadataIntegrity).toBe("not-bound-to-source-aead");
+    expect(destination.state().committed).toBe(true);
+    const migratedMetadata = await MajikFile.inspect(destination.bytes());
+    expect(migratedMetadata.file.name).toBe(changed.name);
+    await assertV4Decrypts(destination.bytes(), owner.identity, PLAINTEXT);
+  }, 240_000);
+
+  it("marks V1/V2 metadata as unauthenticated in the whole-buffer migration API too", async () => {
+    const result = await MajikFile.migrateToV4(
+      new Blob([v2Single]),
+      {
+        sourceIdentity: owner.identity,
+        targetIdentity: owner.encryptionIdentity,
+      },
+    );
+    expect(result.provenance.sourceMetadataIntegrity).toBe("not-bound-to-source-aead");
+  }, 180_000);
 
   it("streams V2 data without compression when the legacy z flag is false", async () => {
     const { migrated } = await migrate(v2Uncompressed, owner.identity, owner);
