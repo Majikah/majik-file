@@ -1,5 +1,5 @@
 /** Load and use Majik Key accounts as local encryption/decryption identities. */
-import { MajikKey, KeyId } from "@majikah/majik-key";
+import { MajikKey } from "@majikah/majik-key";
 import type {
   MajikFileEncryptionIdentity,
   MajikFileRecipient,
@@ -7,6 +7,11 @@ import type {
 import { CliError } from "./errors.js";
 import { MAX_CLI_KEY_BYTES, readBytes, resolveCliPath } from "./io.js";
 import { getPassphrase } from "./prompt.js";
+import {
+  majikKeyToDecryptionIdentity,
+  majikKeyToEncryptionIdentity,
+  majikKeyToRecipient,
+} from "../utils/identity.js";
 
 const MJKKEY_MAGIC = Uint8Array.of(0x4d, 0x4a, 0x4b, 0x4b, 0x45, 0x59);
 
@@ -47,24 +52,24 @@ export async function loadKeyFile(path: string): Promise<LoadedKey> {
   }
 }
 
-export function toEncryptionIdentity(key: MajikKey): MajikFileEncryptionIdentity {
-  if (!key.hasKey(KeyId.ML_KEM_768)) {
-    throw new CliError("The selected Majik Key account does not contain pq:ml-kem-768.");
+function wrapKeyConversion<T>(operation: () => T): T {
+  try {
+    return operation();
+  } catch (error) {
+    throw new CliError(
+      error instanceof Error ? error.message : "Unable to convert Majik Key identity.",
+      1,
+      { cause: error },
+    );
   }
-  return {
-    publicKey: key.publicKeyBase64,
-    fingerprint: key.fingerprint,
-    mlKemPublicKey: key.getPublicKey(KeyId.ML_KEM_768),
-  };
+}
+
+export function toEncryptionIdentity(key: MajikKey): MajikFileEncryptionIdentity {
+  return wrapKeyConversion(() => majikKeyToEncryptionIdentity(key));
 }
 
 export function toRecipient(key: MajikKey): MajikFileRecipient {
-  const identity = toEncryptionIdentity(key);
-  return {
-    fingerprint: identity.fingerprint,
-    publicKey: identity.publicKey,
-    mlKemPublicKey: identity.mlKemPublicKey,
-  };
+  return wrapKeyConversion(() => majikKeyToRecipient(key));
 }
 
 export async function unlockKey(
@@ -90,16 +95,7 @@ export function toV4DecryptIdentity(key: MajikKey): {
   readonly mlKemPublicKey: Uint8Array;
   readonly mlKemSecretKey: Uint8Array;
 } {
-  if (key.isLocked) throw new CliError("The Majik Key account must be unlocked first.");
-  if (!key.hasKey(KeyId.ML_KEM_768)) {
-    throw new CliError("The selected Majik Key account does not contain pq:ml-kem-768.");
-  }
-  return {
-    fingerprint: key.fingerprint,
-    publicKey: key.publicKeyBase64,
-    mlKemPublicKey: key.getPublicKey(KeyId.ML_KEM_768),
-    mlKemSecretKey: key.getPrivateKey(KeyId.ML_KEM_768),
-  };
+  return wrapKeyConversion(() => majikKeyToDecryptionIdentity(key));
 }
 
 /** Best-effort zeroizing lock; must not replace the active command result/error. */
