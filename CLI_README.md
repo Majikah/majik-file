@@ -65,7 +65,7 @@ mjkb encrypt ./report.pdf --key ./owner.mjkkey \
 mjkb decrypt <input.mjkb> --key <recipient-account> [options]
 ~~~
 
-Decrypts MJKB V1–V4. MJKB V4 is streamed into a temporary, owner-only output file. The file is atomically published only after the recipient wrapper, encrypted records, final manifest, digest, length checks, decompression, and end-of-input checks succeed.
+Decrypts MJKB V1–V4. MJKB V4 is streamed into a temporary output file beside the destination. On POSIX systems, the file uses owner-only mode (`0600`); on Windows, access is governed by the output directory's inherited ACLs. The file is atomically published only after the recipient wrapper, encrypted records, final manifest, digest, length checks, decompression, and end-of-input checks succeed.
 
 V1–V3 use the existing legacy convenience decrypt path and are limited to **128 MiB of encrypted input** by the CLI. Their plaintext is zeroized after the atomic output write completes.
 
@@ -154,7 +154,7 @@ Avoid putting passphrases directly in shell command text, arguments, or scripts 
 
 ## File and memory behavior
 
-- File outputs are staged beside their destination and created with owner-only permissions (`0600`).
+- File outputs are staged beside their destination. POSIX files use owner-only permissions (`0600`); Windows access is governed by inherited ACLs, so use a destination directory with an appropriate restrictive ACL for sensitive files.
 - Existing files are not replaced unless `--overwrite` is explicitly supplied.
 - V4 encrypt/decrypt/verify paths use streaming APIs; the decrypt and verify sinks do not publish provisional plaintext.
 - V1–V3 inspect/decrypt/migrate use a bounded in-memory compatibility path with a 128 MiB encrypted-input cap.
