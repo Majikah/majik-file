@@ -71,7 +71,7 @@ describe("restricted deterministic CBOR codec", () => {
       65_535,
       65_536,
       4_294_967_295,
-      4_294_967_296n,
+      4_294_967_296,
       18_446_744_073_709_551_615n,
     ] as const;
     const encoded = encodeDeterministicCbor(vector);
@@ -180,6 +180,7 @@ describe("MJKB V4 payload schema 1", () => {
       ...first,
       identityFingerprint: "account:bob",
       identityPublicKey: "did:majik:bob",
+      kemKeyFingerprint: new Uint8Array(32).fill(0x55),
     };
     const unsorted = {
       ...validPayload(),
