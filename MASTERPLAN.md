@@ -357,7 +357,7 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 | 1 | Freeze V1–V3 fixtures; approve handler interfaces and V4 identifiers | In progress — handler contracts and runtime compatibility tests added; historical fixtures still outstanding |
 | 2 | Extract versioned protocol handlers without changing legacy behavior | Complete — PR #5 merged; V1/V2/V3 dispatch and regression tests pass; provenance-backed historical fixtures remain outstanding as a Phase 1 compatibility gate |
 | 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Complete — PR #6 merged at ab908e93; runtime adapters, immutable registries, and provisional suite validation are in main |
-| 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PR #7 defines the 21-byte header, schema-1 CBOR, exact HKDF/AAD transcripts, record framing, nonce schedule, and manifest; vectors and implementation remain outstanding |
+| 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PR #7 merged; PR #8 adds the restricted deterministic-CBOR codec and schema-1 payload validation; Rust parity and V4 stream remain outstanding |
 | 5 | Implement independent per-recipient encryption and distribution manifests | Planned |
 | 6 | Add migration APIs and versioned package exports | Planned |
 | 7 | Add Commander CLI and CLI-core operations | Planned |
@@ -414,3 +414,4 @@ Do not mark a task complete because code was drafted. It is complete only when t
 | 2026-12-13 | V4 schema 1 rejects unknown map fields | Keeps the initial wire parser unambiguous and fail-closed |
 
 New decisions must be added here rather than silently changing earlier commitments.
+

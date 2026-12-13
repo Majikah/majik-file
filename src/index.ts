@@ -1,6 +1,7 @@
 export * from "./core/utils.js";
 export * from "./core/crypto/constants.js";
 export * from "./core/crypto/index.js";
+export * from "./core/cbor/index.js";
 
 export type * from "./core/types.js";
 export * from "./majik-file.js";
