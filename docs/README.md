@@ -1,0 +1,13 @@
+# Documentation
+
+This directory contains protocol, compatibility, cryptographic-handler, and security-review material.
+
+| Document | Purpose |
+|---|---|
+| [MJKB V4 Wire Specification](./MJKB_V4_WIRE_SPEC.md) | Normative V4 byte layout, deterministic-CBOR profile, suite, key schedule, records, and manifest. |
+| [MJKB V1 Legacy Specification](./MJKB_V1_LEGACY_SPEC.md) | Historical V1 JSON/binary format retained for compatibility work. |
+| [Compatibility](./COMPATIBILITY.md) | V1–V4 reader behavior, migration, legacy metadata integrity, and fixture provenance. |
+| [Cryptographic Handler Contracts](./CRYPTO_HANDLER_CONTRACTS.md) | Public KEM, AEAD, KDF, hash, compression, and suite extension contracts. |
+| [Security Review](./SECURITY_REVIEW.md) | Current implementation boundaries, threat considerations, and independent review checklist. |
+
+The user-facing API is documented in the root [API_REFERENCE.md](../API_REFERENCE.md). Start with the root [README](../README.md) for installation and the minimal create/decrypt workflow.

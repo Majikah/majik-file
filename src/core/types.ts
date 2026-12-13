@@ -18,22 +18,16 @@ import { CRYPTO_SUITE, COMPRESSION_SUITE } from "./crypto/constants.js";
 // ─── Compression Codec (pluggable compression) ─────────────────────────────
 
 /**
- * Pluggable compression implementation. When supplied to create() (as
- * `compressor`), replaces the built-in MajikCompressor/zstd for that one
- * encryption. `alg` is stamped into both the .mjkb payload (`ca` field —
- * added in a follow-up step) and the JSON record (`compression_alg` —
- * also a follow-up step) so a file compressed with a custom codec is
- * self-describing on both the wire and the row, the same way CRYPTO_SUITE
- * makes kem_alg/cipher_alg self-describing.
+ * Custom compression adapter for legacy MJKB V2 payloads.
  *
- * Omitting `compressor` on create() defaults to ZSTD_CODEC (see
- * majik-compressor.ts) — every existing call site is unaffected.
- *
- * `alg` must be stable for a given codec's output: it's the key used to
- * look the same codec back up on decrypt (see DecryptCompressionOptions).
+ * V4 schema 1 fixes the Zstandard codec, and the V3 compatibility stream
+ * also standardizes Zstandard. Custom codecs are accepted only by the
+ * explicit MajikFile.createV2() writer. Their stable alg identifier is
+ * stored in the legacy payload and used to select a matching codec when
+ * decrypting that legacy file.
  */
 export interface CompressionCodec {
-  /** Identifier stamped into payload.ca / json.compression_alg (e.g. "zstd", "brotli", "my-custom-alg"). */
+  /** Stable codec identifier used by legacy payloads and decrypt-time lookup. */
   alg: string;
   compress(
     bytes: Uint8Array,
@@ -285,6 +279,7 @@ export const DEFAULT_COMPRESSION_SUITE_FIELDS = {
 
 // ─── CreateOptions ────────────────────────────────────────────────────────────
 
+/** Options for creating a new MJKB V4 container or an explicit V2/V3 compatibility file. */
 export interface MajikFileCreateOptions {
   /** Raw binary content of the file to encrypt. */
   data: Uint8Array | ArrayBuffer;
@@ -306,15 +301,9 @@ export interface MajikFileCreateOptions {
   id?: string;
   /** Bypass the MAX_FILE_SIZE_BYTES limit. @default false */
   bypassSizeLimit?: boolean;
-  /**
-   * Zstd compression level. MJKB v3 defaults to level 6 to match the Rust
-   * streaming SDK. Explicit createV2() retains the legacy adaptive level.
-   */
+    /** Zstandard compression level (1–22). The V4 writer defaults to level 6. */
   compressionLevel?: CompressionLevel | number;
-  /**
-   * Custom compression codec. Since the v3 stream contract standardizes
-   * Zstandard only, supplying a custom codec automatically uses v2.
-   */
+  /** Custom legacy codec. Supported only by MajikFile.createV2(); V3 and V4 reject it. */
   compressor?: CompressionCodec;
 }
 

@@ -1,11 +1,13 @@
 # MJKB V4 Wire Specification
 
-**Status:** Normative wire-format candidate — PR #7  
+**Status:** Normative wire contract for the shipped TypeScript MJKB V4 implementation  
 **Format byte:** `0x04` · **Payload schema:** `1`  
 **Suite:** `suite:mjkb-v4-ml-kem-768-hkdf-sha256-aes-256-gcm-sha-256-zstd-chunked-v1`  
 **Stream profile:** `stream:aes-256-gcm-chunked-v1`
 
-This is the byte-level implementation contract for MJKB V4. No V4 writer or reader may be enabled until executable TypeScript known-answer vectors and matching Rust vectors pass. V1, V2, and V3 remain unchanged. Once V4 is selected from the fixed header version byte, a parse or authentication failure MUST NOT trigger a legacy fallback.
+This is the byte-level implementation contract for MJKB V4. The TypeScript SDK implements this format and writes it by default through MajikFile.create(). V1, V2, and V3 remain readable through version-specific compatibility handlers. Once V4 is selected from the fixed header version byte, a parse or authentication failure MUST NOT trigger a legacy fallback.
+
+Rust V4 encoding/decoding and byte-for-byte TypeScript/Rust conformance are not yet implemented in this repository. This document defines the wire contract both implementations must follow; it does not claim that the Rust port already conforms.
 
 Normative terms **MUST**, **MUST NOT**, **SHOULD**, and **MAY** are used as requirements.
 
@@ -316,4 +318,4 @@ TypeScript MUST encode bytes Rust decodes, and Rust MUST encode bytes TypeScript
 
 Format byte `0x04`, payload schema 1, and the suite/stream identifiers above are immutable once accepted. Changes to record layout, nonce schedule, AAD transcript, manifest schema, deterministic CBOR profile, or key schedule MUST NOT silently reuse these identifiers. Wire-incompatible changes require a new MJKB format version. A separately versioned suite/stream profile is allowed only when the container framing and schema remain compatible and readers can unambiguously dispatch it.
 
-This specification PR enables no V4 writer. Deterministic CBOR implementation, executable TypeScript vectors, shared-mode writer/reader, Rust parity, and independent cryptographic review remain mandatory gates.
+The TypeScript V4 writer, reader, and executable test vectors are implemented. Rust V4 parity, shared cross-language conformance vectors, provenance-backed historical fixtures, and independent cryptographic review remain outstanding release gates. Do not describe the two language implementations as interoperable until both directions and malformed-input parity are exercised against shared fixtures.
