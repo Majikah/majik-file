@@ -340,16 +340,15 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 
 Copy this into every implementation PR and update it before merge:
 
-- [ ] Update this checklist for completed and newly discovered work.
-- [ ] Update MASTERPLAN.md if an architecture or protocol decision changed.
-- [ ] Update MJKB specification when a wire contract changes.
-- [ ] Add/update positive, negative, and compatibility tests.
-- [ ] Add/update shared fixtures and cross-language vectors where relevant.
-- [ ] Update package.json and package-lock.json together.
-- [ ] Verify dependency releases and document exceptions.
-- [ ] Confirm typecheck, tests, build, and relevant CI jobs.
-- [ ] Update README/API/security docs if public behavior changed.
-- [ ] Record PR number and summary in the PR history below.
+- [x] Update this checklist for completed and newly discovered work.
+- [x] Update MASTERPLAN.md for the per-recipient architecture and phase status.
+- [x] Review the frozen MJKB V4 wire specification; no wire-format change is required.
+- [x] Add positive, negative, isolation, cancellation, and rollback tests.
+- [x] Cross-language fixtures are not yet available; keep Rust interoperability as an open release gate.
+- [x] No dependency changes were required.
+- [x] Confirm Node 22/24 typecheck, lint, tests, build, CodeQL JS/TS + Actions, and Socket Security checks passed on the PR head.
+- [x] Update README, implementation checklist, master plan, and V4 security review.
+- [x] Record PR #15 and its validation status in the PR history below.
 
 ## PR history
 
@@ -368,4 +367,5 @@ Copy this into every implementation PR and update it before merge:
 
 | [PR #13](https://github.com/Majikah/majik-file/pull/13) | 2026-12-13 | Shared-mode recipient key orchestration, authenticated CEK wrapping, local identity/KEM-key checks, explicit CEK lifecycle, and tests | Merged — Node 22/24 typecheck, lint, tests, build, and both CodeQL analyses passed |
 
-| [PR #14](https://github.com/Majikah/majik-file/pull/14) | 2026-12-13 | Complete low-level shared-container writer/reader composing recipient wrappers, deterministic CBOR/header, authenticated stream, and multi-recipient tests | Ready for review — Node 22/24 typecheck, lint, tests, build, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
+| [PR #14](https://github.com/Majikah/majik-file/pull/14) | 2026-12-13 | Complete low-level shared-container writer/reader composing recipient wrappers, deterministic CBOR/header, authenticated stream, and multi-recipient tests | Merged |
+| [PR #15](https://github.com/Majikah/majik-file/pull/15) | 2026-12-13 | Independent MJKB V4 per-recipient containers, typed owner-inclusive distribution, bounded streaming, digest consistency, cancellation, and rollback | Ready for review — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
