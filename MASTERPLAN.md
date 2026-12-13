@@ -48,11 +48,11 @@ This table describes the repository state inspected for the foundation PR. Updat
 | Content AEAD | AES-256-GCM |
 | Group content key | Random CEK with legacy XOR wrapping per recipient |
 | Compression | Zstandard with existing custom codec abstraction |
-| Hashing | SHA-256-oriented helpers |
+| Hashing | Majik Signature MajikHash / HashHandlerRegistry is now reused; V4 baseline is SHA-256 |
 | Serialization | JSON payload for V1–V3 |
 | Streaming | Existing chunked reader/writer path |
 | CLI | Not implemented |
-| Protocol folders | Not yet extracted into version-specific handlers |
+| Protocol folders | V1/V2/V3 handlers extracted; dispatcher delegates to explicit version handlers |
 | Rust | Separate legacy implementation; V4 parity is required before release |
 
 The existing group-recipient XOR key wrapping is retained only to decrypt old data. It must not be used for V4.
@@ -361,8 +361,8 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 |---|---|---|
 | 0 | Architecture plan, living checklist, dependency baseline, CI runtime alignment | Complete — PR #3 merged; Node 22/24 CI and security checks passed |
 | 1 | Freeze V1–V3 fixtures; approve handler interfaces and V4 identifiers | In progress — handler contracts and runtime compatibility tests added; historical fixtures still outstanding |
-| 2 | Extract versioned protocol handlers without changing legacy behavior | In progress — PR #5 adds explicit V1/V2/V3 handlers and dispatch; frozen historical fixtures remain outstanding |
-| 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Planned |
+| 2 | Extract versioned protocol handlers without changing legacy behavior | Complete — PR #5 merged; V1/V2/V3 dispatch and regression tests pass; provenance-backed historical fixtures remain outstanding as a Phase 1 compatibility gate |
+| 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | In progress — PR #6 adds ML-KEM-768, AES-256-GCM, HKDF-SHA-256, immutable registries, MajikHash reuse, and provisional suite validation |
 | 4 | Implement deterministic CBOR and MJKB V4 shared protocol | Planned |
 | 5 | Implement independent per-recipient encryption and distribution manifests | Planned |
 | 6 | Add migration APIs and versioned package exports | Planned |
@@ -410,5 +410,7 @@ Do not mark a task complete because code was drafted. It is complete only when t
 | 2026-12-13 | KEMHandler uses Majik Key KeyId; AEAD and KDF use separate namespaces | Keeps key identity/lifecycle aligned with Majik Key without conflating primitive roles |
 | 2026-12-13 | Account fingerprints and KEM public-key fingerprints are distinct | The current Majik Key fingerprint is the account/X25519 identity fingerprint; V4 must bind the selected KEM key separately |
 | 2026-12-13 | V1/V2/V3 protocol dispatch is explicit and terminal | A container's declared version selects one handler; parse or authentication failure must never trigger fallback to another version |
+| 2026-12-13 | Crypto handler registries validate Majik Key maturity and purpose metadata | Known KeyIds are not automatically usable; production KEM registration is limited to implemented, stable KEM-purpose entries unless experimental use is explicitly enabled |
+| 2026-12-13 | Phase 3 suite registration is metadata-only until Phase 4 freezes stream and transcript bytes | The default suite descriptor is provisional; no V4 writer or decryptor is enabled by the registry work |
 
 New decisions must be added here rather than silently changing earlier commitments.

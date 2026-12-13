@@ -1,4 +1,5 @@
 import type { KeyId } from "@majikah/majik-key";
+import type { HashAlgorithmId } from "@majikah/majik-signature";
 import type { EncryptionAlgorithmId } from "../encryption/handler.js";
 import type { KDFAlgorithmId } from "../kdf/handler.js";
 
@@ -16,7 +17,7 @@ export interface CryptoSuiteV4 {
   readonly kemKeyId: KeyId;
   readonly kdf: KDFAlgorithmId;
   readonly encryption: EncryptionAlgorithmId;
-  readonly hash: string;
+  readonly hash: HashAlgorithmId;
   readonly compression: string;
   readonly stream: string;
 }

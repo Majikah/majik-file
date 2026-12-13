@@ -1,6 +1,6 @@
 # Majik File Cryptographic Handler Contracts
 
-**Status:** Contract baseline for Phase 1; concrete handlers and registries are not implemented by this document.  
+**Status:** Phase 3 runtime adapter and immutable registry baseline implemented; V4 writer/stream semantics remain unimplemented.  
 **Last updated:** 2026-12-13  
 **Related:** [MASTERPLAN.md](../MASTERPLAN.md), [MJKB V4 proposal](./MJKB_V4_PROPOSAL.md)
 
@@ -126,15 +126,23 @@ V4 distinguishes:
 
 The KEM-key fingerprint algorithm and exact domain-prefix bytes must be frozen in the final V4 wire specification and TypeScript/Rust vectors before implementation.
 
-## 9. Non-goals for this PR
+## 9. Phase 3 runtime implementation
 
-This contract PR does not:
-- Implement ML-KEM adapters for each registry entry.
-- Implement AES-GCM or another AEAD adapter.
-- Implement HKDF.
-- Register production suites.
-- Change legacy decryption.
-- Enable V4 writes or CBOR.
-- Add CLI commands.
+The TypeScript runtime now supplies:
+- A Majik Key-backed ML-KEM-768 adapter and immutable KEM registry. By default, only stable, implemented KEM-purpose entries are accepted; experimental entries require explicit opt-in.
+- An AES-256-GCM adapter with mandatory AAD, explicit 32-byte key / 12-byte nonce / 16-byte tag metadata, authentication-failure null semantics, and cleanup of GCM/AES state.
+- An RFC 5869 HKDF-SHA-256 adapter with output-length bounds and zeroization of the extracted PRK.
+- Immutable AEAD, KDF, and compression registries. Compression reuses the existing CompressionCodec API.
+- Direct reuse and public re-export of Majik Signature's MajikHash and HashHandlerRegistry.
+- A suite registry that verifies all referenced KEM, KDF, AEAD, hash, compression, and explicitly approved stream-profile identifiers.
 
-Those are subsequent implementation milestones.
+The initial V4 suite descriptor and stream-profile identifier are provisional metadata only. The stream framing, nonce schedule, HKDF transcript serialization, recipient AAD, CBOR encoding, and V4 writer are still Phase 4 work. Registering the descriptor does not mean MJKB V4 encryption/decryption is implemented.
+
+## 10. Remaining work
+
+- Freeze exact KDF info serialization and the complete recipient transcript in the V4 wire specification.
+- Implement and review the authenticated chunk stream, nonce schedule, and final manifest.
+- Add additional KEM adapters only when their Majik Key implementation and cross-language vectors are available.
+- Keep V1–V3 decryption behavior unchanged.
+- Do not enable V4 writes or CLI V4 commands until Phase 4 is complete.
+
