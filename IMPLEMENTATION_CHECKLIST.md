@@ -224,21 +224,29 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 
 ## Phase 5 — Per-recipient distribution
 
-- [ ] Define typed distribution request and response contracts.
-- [ ] Include owner as an explicit participant.
-- [ ] Derive account identity and KEM public-key fingerprints separately.
-- [ ] Implement one unique CEK per recipient.
-- [ ] Implement one encapsulation and wrapping operation per recipient.
-- [ ] Implement one independent stream/container per recipient.
-- [ ] Ensure each individual file reveals only its intended recipient entry.
-- [ ] Implement optional distribution manifest with output-to-recipient mapping.
-- [ ] Preserve recipient public identity metadata without including private material.
-- [ ] Add bounded-concurrency multi-writer streaming.
-- [ ] Process/compress source once where feasible without buffering all outputs.
-- [ ] Add ten-recipient cardinality test (owner included).
-- [ ] Prove each recipient can decrypt only their own output.
-- [ ] Prove different recipients' files do not share CEKs or ciphertexts.
-- [ ] Add cancellation and partial-output cleanup tests.
+- [x] Define typed distribution request and response contracts (PR #15).
+- [x] Include owner as an explicit participant and produce the owner's output (PR #15).
+- [x] Keep account identity and KEM public-key fingerprints distinct through the recipient key handler.
+- [x] Generate a separately random CEK for each participant (PR #15).
+- [x] Perform a separate KEM encapsulation and authenticated CEK wrap for each participant (PR #15).
+- [x] Encrypt a separate container and authenticated content stream for each participant (PR #15).
+- [x] Ensure each container contains exactly its intended recipient entry (PR #15).
+- [ ] Write an optional standalone distribution-manifest artifact; the typed result currently provides output-to-recipient mapping.
+- [x] Preserve only public recipient identity metadata; do not include private material (PR #15).
+- [x] Add bounded-concurrency multi-writer streaming (default 1, maximum 4) (PR #15).
+- [ ] Add a bounded spool/tee path to process and compress a source once; the initial implementation reopens the source per recipient to avoid whole-file buffering.
+- [x] Add ten-recipient cardinality test, including the owner (PR #15).
+- [x] Prove each recipient can decrypt only their own output (PR #15).
+- [x] Prove CEK generation is independent and outputs have distinct container IDs, nonce bases, wrappers, encapsulations, and ciphertexts (PR #15 tests).
+- [x] Add cancellation and partial-output rollback tests; require a cleanup callback for completed outputs (PR #15).
+
+### TypeScript per-recipient implementation (PR #15)
+
+- encryptMjkbV4PerRecipientDistribution() accepts owner/recipient identities plus source and destination factories. Each non-byte source must be a fresh ReadableStream or AsyncIterable. A reusable Uint8Array or ArrayBuffer may be returned repeatedly.
+- Each output is a schema-1 V4 payload with mode per-recipient and exactly one recipient wrapper. Its CEK, container ID, encapsulation, wrapper nonce, stream nonce base, record stream, and encrypted manifest are generated independently.
+- The implementation verifies that every source factory invocation produced the same plaintext SHA-256 digest, keeps results in owner-first input order, and limits active outputs to four.
+- Active stream writes abort on cancellation or failure. Because a completed WritableStream artifact cannot be retracted generically, callers must supply cleanupOutput to roll back completed outputs. A distinct on-disk distribution manifest is not yet generated.
+- Matching Rust support, cross-language fixtures, public-facade integration, historical compatibility fixtures, and independent review remain open.
 
 ## Phase 6 — Migration and public API
 
