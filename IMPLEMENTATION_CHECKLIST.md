@@ -224,21 +224,29 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 
 ## Phase 5 — Per-recipient distribution
 
-- [ ] Define typed distribution request and response contracts.
-- [ ] Include owner as an explicit participant.
-- [ ] Derive account identity and KEM public-key fingerprints separately.
-- [ ] Implement one unique CEK per recipient.
-- [ ] Implement one encapsulation and wrapping operation per recipient.
-- [ ] Implement one independent stream/container per recipient.
-- [ ] Ensure each individual file reveals only its intended recipient entry.
-- [ ] Implement optional distribution manifest with output-to-recipient mapping.
-- [ ] Preserve recipient public identity metadata without including private material.
-- [ ] Add bounded-concurrency multi-writer streaming.
-- [ ] Process/compress source once where feasible without buffering all outputs.
-- [ ] Add ten-recipient cardinality test (owner included).
-- [ ] Prove each recipient can decrypt only their own output.
-- [ ] Prove different recipients' files do not share CEKs or ciphertexts.
-- [ ] Add cancellation and partial-output cleanup tests.
+- [x] Define typed distribution request and response contracts (PR #15).
+- [x] Include owner as an explicit participant and produce the owner's output (PR #15).
+- [x] Keep account identity and KEM public-key fingerprints distinct through the recipient key handler.
+- [x] Generate a separately random CEK for each participant (PR #15).
+- [x] Perform a separate KEM encapsulation and authenticated CEK wrap for each participant (PR #15).
+- [x] Encrypt a separate container and authenticated content stream for each participant (PR #15).
+- [x] Ensure each container contains exactly its intended recipient entry (PR #15).
+- [ ] Write an optional standalone distribution-manifest artifact; the typed result currently provides output-to-recipient mapping.
+- [x] Preserve only public recipient identity metadata; do not include private material (PR #15).
+- [x] Add bounded-concurrency multi-writer streaming (default 1, maximum 4) (PR #15).
+- [ ] Add a bounded spool/tee path to process and compress a source once; the initial implementation reopens the source per recipient to avoid whole-file buffering.
+- [x] Add ten-recipient cardinality test, including the owner (PR #15).
+- [x] Prove each recipient can decrypt only their own output (PR #15).
+- [x] Prove CEK generation is independent and outputs have distinct container IDs, nonce bases, wrappers, encapsulations, and ciphertexts (PR #15 tests).
+- [x] Add cancellation and partial-output rollback tests; require a cleanup callback for completed outputs (PR #15).
+
+### TypeScript per-recipient implementation (PR #15)
+
+- encryptMjkbV4PerRecipientDistribution() accepts owner/recipient identities plus source and destination factories. Each non-byte source must be a fresh ReadableStream or AsyncIterable. A reusable Uint8Array or ArrayBuffer may be returned repeatedly.
+- Each output is a schema-1 V4 payload with mode per-recipient and exactly one recipient wrapper. Its CEK, container ID, encapsulation, wrapper nonce, stream nonce base, record stream, and encrypted manifest are generated independently.
+- The implementation verifies that every source factory invocation produced the same plaintext SHA-256 digest, keeps results in owner-first input order, and limits active outputs to four.
+- Active stream writes abort on cancellation or failure. Because a completed WritableStream artifact cannot be retracted generically, callers must supply cleanupOutput to roll back completed outputs. A distinct on-disk distribution manifest is not yet generated.
+- Matching Rust support, cross-language fixtures, public-facade integration, historical compatibility fixtures, and independent review remain open.
 
 ## Phase 6 — Migration and public API
 
@@ -332,16 +340,15 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 
 Copy this into every implementation PR and update it before merge:
 
-- [ ] Update this checklist for completed and newly discovered work.
-- [ ] Update MASTERPLAN.md if an architecture or protocol decision changed.
-- [ ] Update MJKB specification when a wire contract changes.
-- [ ] Add/update positive, negative, and compatibility tests.
-- [ ] Add/update shared fixtures and cross-language vectors where relevant.
-- [ ] Update package.json and package-lock.json together.
-- [ ] Verify dependency releases and document exceptions.
-- [ ] Confirm typecheck, tests, build, and relevant CI jobs.
-- [ ] Update README/API/security docs if public behavior changed.
-- [ ] Record PR number and summary in the PR history below.
+- [x] Update this checklist for completed and newly discovered work.
+- [x] Update MASTERPLAN.md for the per-recipient architecture and phase status.
+- [x] Review the frozen MJKB V4 wire specification; no wire-format change is required.
+- [x] Add positive, negative, isolation, cancellation, and rollback tests.
+- [x] Cross-language fixtures are not yet available; keep Rust interoperability as an open release gate.
+- [x] No dependency changes were required.
+- [x] Confirm Node 22/24 typecheck, lint, tests, build, CodeQL JS/TS + Actions, and Socket Security checks passed on the PR head.
+- [x] Update README, implementation checklist, master plan, and V4 security review.
+- [x] Record PR #15 and its validation status in the PR history below.
 
 ## PR history
 
@@ -360,4 +367,5 @@ Copy this into every implementation PR and update it before merge:
 
 | [PR #13](https://github.com/Majikah/majik-file/pull/13) | 2026-12-13 | Shared-mode recipient key orchestration, authenticated CEK wrapping, local identity/KEM-key checks, explicit CEK lifecycle, and tests | Merged — Node 22/24 typecheck, lint, tests, build, and both CodeQL analyses passed |
 
-| [PR #14](https://github.com/Majikah/majik-file/pull/14) | 2026-12-13 | Complete low-level shared-container writer/reader composing recipient wrappers, deterministic CBOR/header, authenticated stream, and multi-recipient tests | Ready for review — Node 22/24 typecheck, lint, tests, build, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
+| [PR #14](https://github.com/Majikah/majik-file/pull/14) | 2026-12-13 | Complete low-level shared-container writer/reader composing recipient wrappers, deterministic CBOR/header, authenticated stream, and multi-recipient tests | Merged |
+| [PR #15](https://github.com/Majikah/majik-file/pull/15) | 2026-12-13 | Independent MJKB V4 per-recipient containers, typed owner-inclusive distribution, bounded streaming, digest consistency, cancellation, and rollback | Ready for review — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |

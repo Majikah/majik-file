@@ -1,6 +1,6 @@
 # MJKB V4 Cryptographic Security Review Checklist
 
-**Status:** Implementation review checklist; TypeScript shared-container composition is implemented, while Rust parity and independent review remain open  
+**Status:** TypeScript shared and per-recipient container composition is implemented; Rust parity and independent cryptographic review remain open  
 **Last updated:** 2026-12-13  
 **Related:** [MASTERPLAN.md](../MASTERPLAN.md), [MJKB V4 proposal](./MJKB_V4_PROPOSAL.md)
 
@@ -56,11 +56,11 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 - [x] All authorized shared recipients recover the same CEK from the same container in TypeScript tests.
 - [x] Recipient selection or wrapper failure aborts staging without publishing plaintext.
 - [x] Stream/manifest authentication failure aborts staging without publishing plaintext.
-- [ ] Per-recipient mode uses a new CEK, nonce base, KEM encapsulation, wrapped CEK, and ciphertext stream for each output.
-- [ ] A per-recipient container contains only its intended recipient entry.
-- [ ] The owner is an explicit participant and receives their own per-recipient output.
-- [ ] One recipient's private key cannot decrypt another recipient's file.
-- [ ] Distribution manifests contain no secret material.
+- [x] Per-recipient mode generates a new CEK, container ID, stream nonce base, KEM encapsulation, wrapped CEK, and ciphertext stream for each output in TypeScript tests.
+- [x] A per-recipient container contains only its intended recipient entry.
+- [x] The owner is an explicit participant and receives their own per-recipient output.
+- [x] One recipient's private key cannot decrypt another recipient's file; wrapper transplantation is rejected.
+- [ ] A separate distribution-manifest artifact is not implemented; the TypeScript result currently maps each completed output to public recipient identity metadata.
 
 ## CBOR and resource limits
 
@@ -97,3 +97,12 @@ These implementation checkmarks are not an independent cryptographic audit or pr
 The TypeScript implementation now has an explicit complete shared-container writer and reader. Tests exercise one ciphertext shared by owner and multiple recipients, compressed streaming round-trip, owner-only mode, unauthorized identity rejection, stream tampering, staging-abort behavior, and chunked ReadableStream input. The reader stages plaintext and delegates final publication exclusively to the existing authenticated stream reader.
 
 These tests and implementation review are not an independent cryptographic audit. Cross-language vectors/container fixtures, Rust end-to-end implementation, historical V1–V3 fixture coverage, per-recipient distribution isolation, and independent cryptographic review remain release gates. Public V4 writing remains disabled.
+
+
+### PR #15 per-recipient distribution evidence and remaining boundary
+
+The TypeScript distribution API creates one standalone schema-1 V4 container per participant, owner included. Every container contains exactly one recipient entry. Each output is prepared through a fresh recipient-key operation, which generates an independent CEK, container ID, KEM encapsulation, wrapping nonce, and authenticated CEK wrapper; the container writer separately generates the content-stream nonce base and encrypts a fresh content stream and manifest. Tests inspect these fields, capture the generated 32-byte CEKs from a test-only CSPRNG, and verify distinct output bytes.
+
+The tests cover owner-first cardinality for ten participants, authorized per-recipient decryption, rejection of another recipient's identity, wrapper transplantation between containers, digest mismatch between source-factory invocations, cancellation, concurrency bounds, and rollback of already-completed outputs. The source factory is reopened for every recipient and the implementation compares the resulting plaintext digest; it does not buffer complete inputs or outputs. Durable-storage integrations must implement the required cleanup callback.
+
+This evidence is TypeScript-only and is not an independent cryptographic audit. A separate distribution-manifest file, bounded source spool/tee optimization, Rust implementation and cross-language vectors, historical V1–V3 fixtures, public-facade integration, and independent cryptographic review remain open. Public V4 writing remains disabled.

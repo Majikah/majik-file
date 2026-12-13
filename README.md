@@ -185,6 +185,75 @@ compression. Use a temporary destination and only publish it after the
 operation resolves: decryption may have written earlier authenticated chunks
 before a later manifest or stream-integrity failure is discovered.
 
+## Explicit MJKB V4 APIs (pre-release)
+
+The stable `MajikFile` facade remains on MJKB V3. The explicit `MJKBV4` namespace exposes low-level schema-1 V4 APIs for implementation and interoperability work; these APIs are not the default writer and are not yet release-enabled. Do not treat this implementation milestone as production readiness: TypeScript/Rust conformance, historical V1–V3 fixtures, and independent cryptographic review are still required.
+
+Shared mode writes one ciphertext with independently authenticated wrappers for all authorized participants:
+
+```ts
+import { MJKBV4 } from "@majikah/majik-file";
+
+await MJKBV4.encryptMjkbV4SharedContainer(
+  sourceFile.stream(),
+  sharedDestination,
+  {
+    owner: ownerPublicIdentity,
+    recipients: [alicePublicIdentity, bobPublicIdentity],
+    file: {
+      name: sourceFile.name,
+      mimeType: sourceFile.type || null,
+      originalSize: BigInt(sourceFile.size),
+    },
+  },
+);
+```
+
+Per-recipient mode creates a separate container and encrypted stream for the owner and each additional participant:
+
+```ts
+const distribution = await MJKBV4.encryptMjkbV4PerRecipientDistribution(
+  {
+    owner: ownerPublicIdentity,
+    recipients: [alicePublicIdentity, bobPublicIdentity],
+    file: {
+      name: sourceFile.name,
+      mimeType: sourceFile.type || null,
+      originalSize: BigInt(sourceFile.size),
+    },
+  },
+  {
+    // Blob.stream() returns a new readable source for each participant.
+    sourceFactory: () => sourceFile.stream(),
+    // Application adapters must return a distinct output stream per identity.
+    destinationFactory: ({ identityFingerprint }) =>
+      openUniqueDestination(identityFingerprint),
+    // Remove already-completed artifacts if a later output fails.
+    cleanupOutput: (output) => deleteDistributionArtifact(output),
+    concurrency: 2, // Optional; defaults to 1 and cannot exceed 4.
+  },
+);
+
+for (const output of distribution.outputs) {
+  console.log(output.participant.identityFingerprint, output.containerId);
+}
+```
+
+`openUniqueDestination()` and `deleteDistributionArtifact()` above are application-provided storage adapters, not SDK functions. A fresh ReadableStream or AsyncIterable must be returned for each participant; a reusable `Uint8Array` or `ArrayBuffer` is also accepted. The source factory must yield identical plaintext bytes on every invocation. The SDK checks each completed plaintext digest and rejects a mismatch. The required cleanup callback must remove previously completed artifacts on failure; closing or aborting a generic `WritableStream` cannot roll back an artifact already committed by an external storage system.
+
+Decrypt a per-recipient container with that recipient's local unlocked identity and a transactional staging sink:
+
+```ts
+await MJKBV4.decryptMjkbV4PerRecipientContainer(
+  encryptedSource,
+  transactionalStagingSink,
+  recipientUnlockedIdentity,
+);
+```
+
+Every per-recipient file contains exactly one recipient entry. Each output has an independent CEK, container ID, KEM encapsulation, CEK wrapper, stream nonce base, ciphertext stream, and authenticated manifest. The owner is always included. The writer reopens and processes the source for every recipient rather than buffering the complete file; a bounded spool/tee optimization and standalone distribution-manifest artifact are not implemented yet.
+
+---
 ## Extensibility & Subclassing
 
 `MajikFile` is engineered to be extended by platforms (like Majik Message) without duplicating cryptographic logic. Subclasses compose the crypto pipeline by overriding protected static hooks:

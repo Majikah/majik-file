@@ -231,6 +231,12 @@ The reader buffers only the protocol-bounded 21-byte header and CBOR payload bef
 
 The APIs support byte arrays, ArrayBuffers, ReadableStreams, and AsyncIterables for sources, plus a WritableStream destination and transactional staging sink. They remain explicit MJKB V4 namespace APIs and are not wired to `MajikFile.create()`, the V1–V4 protocol dispatcher, or the default writer. Shared-mode implementation tests are included, but public V4 writing remains disabled until CI validation, TypeScript/Rust byte-for-byte interoperability, historical V1–V3 fixtures, per-recipient isolation, and independent cryptographic review are complete.
 
+PR #15 adds MJKBV4.encryptMjkbV4PerRecipientDistribution() and MJKBV4.decryptMjkbV4PerRecipientContainer(). The distribution request explicitly includes the owner and optional additional recipients; each output contains exactly one recipient entry and has independently generated CEK, container ID, ML-KEM encapsulation, authenticated CEK wrapper, wrapping nonce, stream nonce base, record stream, and encrypted manifest. No recipient list or private key material is copied into another participant's output.
+
+The writer accepts source and destination factories rather than a single one-shot stream or an in-memory collection of ciphertexts. Each participant is streamed independently; the source factory must return the same plaintext bytes, and the implementation compares each completed output's authenticated plaintext SHA-256 digest to the first output before returning success. Reused one-shot sources and reused destination streams are rejected. Concurrency defaults to one and is capped at four. Cancellation aborts active stream writers; a required cleanup callback rolls back already-completed outputs when a later participant fails. Durable-storage adapters must implement that callback to delete committed artifacts.
+
+The typed result preserves owner-first output-to-recipient mapping. A separate on-disk distribution-manifest artifact is not produced. The source is reopened and processed for each output, including compression; this deliberately avoids whole-file buffering and a shared plaintext spool. A future spool/tee optimization must preserve the same digest and failure semantics. The per-recipient APIs remain explicit low-level V4 namespace APIs and are not wired to the stable facade or default writer.
+
 ## 6. Legacy reading and migration
 
 Legacy format handlers are read/decrypt handlers, not V4 writer shortcuts.
@@ -373,8 +379,8 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 | 1 | Freeze V1–V3 fixtures; approve handler interfaces and V4 identifiers | In progress — handler contracts and runtime compatibility tests added; historical fixtures still outstanding |
 | 2 | Extract versioned protocol handlers without changing legacy behavior | Complete — PR #5 merged; V1/V2/V3 dispatch and regression tests pass; provenance-backed historical fixtures remain outstanding as a Phase 1 compatibility gate |
 | 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Complete — PR #6 merged at ab908e93; runtime adapters, immutable registries, and provisional suite validation are in main |
-| 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PRs #7–#11 merged. Draft PR #12 adds incremental Zstandard compression/decompression, strict single-frame/window validation, and output/expansion limits on top of the authenticated V4 stream engine. Recipient KEM/CEK-wrapper orchestration, Rust parity, historical fixtures, and independent review remain outstanding; V4 is not connected to the public facade or enabled as a writer |
-| 5 | Implement independent per-recipient encryption and distribution manifests | Planned |
+| 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PRs #7–#14 merged. TypeScript has deterministic-CBOR metadata, the fixed header, authenticated streaming, bounded Zstandard, recipient wrapping, and shared-container composition. Rust parity, historical fixtures, cross-language fixtures, and independent review remain release gates; V4 is not connected to the public facade or enabled as a writer |
+| 5 | Implement independent per-recipient encryption and distribution manifests | In progress — PR #15 adds TypeScript one-recipient containers, owner-inclusive typed distribution, bounded concurrent streaming, source-digest consistency checks, isolated-decryption tests, cancellation, and rollback hooks. A standalone on-disk distribution manifest and spool/tee optimization remain deferred |
 | 6 | Add migration APIs and versioned package exports | Planned |
 | 7 | Add Commander CLI and CLI-core operations | Planned |
 | 8 | Complete Rust V4 parity and shared vectors | Planned |
@@ -439,3 +445,6 @@ New decisions must be added here rather than silently changing earlier commitmen
 | 2026-12-13 | PR #13 implements shared-mode recipient key orchestration with one random CEK and independently authenticated recipient wrappers | Full V4 container integration, public writer enablement, Rust parity, and independent review remain release gates |
 
 | 2026-12-13 | PR #14 composes shared recipient wrappers, deterministic-CBOR metadata, the V4 header, and authenticated streaming into explicit low-level container APIs | The public MajikFile facade remains on V3 until Rust parity and independent review gates are complete |
+
+
+| 2026-12-13 | PR #15 implements TypeScript per-recipient V4 distribution as independent one-recipient containers | Each output receives its own CEK, container ID, KEM encapsulation, authenticated wrapper, nonce base, and encrypted stream; the API uses fresh source/destination factories, verifies common plaintext digests, caps concurrency at four, and requires rollback handling for completed outputs. A separate distribution-manifest file and source-spooling optimization remain deferred |

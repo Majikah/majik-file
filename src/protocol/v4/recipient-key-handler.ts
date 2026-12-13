@@ -43,6 +43,12 @@ export interface MjkbV4RecipientKeyEnvelope {
 }
 
 /** The returned CEK is caller-owned and MUST be destroyed after stream use. */
+export interface MjkbV4PreparedPerRecipientKeys extends MjkbV4RecipientKeyEnvelope {
+  readonly mode: "per-recipient";
+  readonly contentKey: Uint8Array;
+  destroy(): void;
+}
+
 export interface MjkbV4PreparedSharedKeys extends MjkbV4RecipientKeyEnvelope {
   readonly mode: "shared";
   readonly contentKey: Uint8Array;
@@ -384,6 +390,30 @@ export class MjkbV4RecipientKeyHandler {
       secureFill(contentKey);
       throw MajikFileError.encryptionFailed(error);
     }
+  }
+
+  /**
+   * Prepare one independent recipient envelope for a per-recipient container.
+   * This uses the same frozen key-wrap transcript as shared mode, but creates
+   * exactly one CEK and one recipient entry for this output.
+   */
+  async preparePerRecipient(
+    identity: MajikFileEncryptionIdentity | MajikFileRecipient,
+  ): Promise<MjkbV4PreparedPerRecipientKeys> {
+    if (!identity || typeof identity !== "object") {
+      return failInvalid("A recipient identity is required for MJKB V4 per-recipient mode");
+    }
+    const prepared = await this.prepareShared({
+      owner: identity as MajikFileEncryptionIdentity,
+    });
+    return Object.freeze({
+      suiteId: prepared.suiteId,
+      mode: "per-recipient" as const,
+      containerId: prepared.containerId,
+      recipients: prepared.recipients,
+      contentKey: prepared.contentKey,
+      destroy: () => prepared.destroy(),
+    });
   }
 
   /**
