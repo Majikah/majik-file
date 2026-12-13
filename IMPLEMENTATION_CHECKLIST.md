@@ -166,11 +166,16 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Implement the fixed 21-byte V4 header encoder/parser and strict metadata-block codec (PR #10).
 - [x] Implement the 13-byte record-header codec, complete-record framing helpers, and ordered record-sequence validator (PR #10).
 - [x] Resolve the exact suite identifier through CryptoSuiteRegistry and reject unknown or mismatched stream/hash/AEAD components (PR #11).
-- [ ] Implement recipient KEM encapsulation.
-- [ ] Derive recipient-specific wrapping keys with HKDF.
-- [ ] Replace XOR wrapping with authenticated CEK wrapping.
-- [ ] Bind recipient identity, KEM ID, KEM key fingerprint, suite, and container ID into AAD.
-- [ ] Implement shared-mode CEK generation.
+- [x] Implement recipient KEM encapsulation through the selected suite KEM handler.
+- [x] Derive recipient-specific wrapping keys with the suite KDF and frozen HKDF transcript.
+- [x] Replace V4 XOR wrapping with independently authenticated AES-256-GCM CEK wrappers.
+- [x] Bind recipient identity, KEM ID, KEM key fingerprint, suite, encapsulation digest, and container ID into wrapper AAD.
+- [x] Implement one fresh shared-mode CEK and one fresh container ID.
+- [x] Require the owner as an explicit shared-mode recipient; reject duplicate identity and KEM-key fingerprints.
+- [x] Sort shared-mode recipient entries by raw UTF-8 identity-fingerprint bytes.
+- [x] Implement recipient CEK recovery with account identity and locally recomputed KEM public-key fingerprint checks.
+- [x] Collapse recipient selection, decapsulation, and wrapper authentication failures to one decryption error.
+- [x] Best-effort wipe KEM shared secrets and derived wrapping keys; expose explicit caller-owned CEK destruction.
 - [x] Implement chunked AES-256-GCM V4 encryption for the uncompressed stream profile (PR #11).
 - [x] Implement authenticated V4 decryption for the uncompressed stream profile (PR #11).
 - [x] Implement the mandatory encrypted deterministic-CBOR final manifest and verify its counts, sizes, and content digest (PR #11).
@@ -181,7 +186,23 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Add end-to-end V4 single-recipient tests after KEM encapsulation and CEK wrapping orchestration is implemented.
 - [ ] Add V4 shared-recipient tests with owner plus multiple recipients.
 - [ ] Verify same ciphertext is decryptable by every authorized recipient.
-- [ ] Verify unauthorized identities cannot recover the CEK.
+- [x] Verify identity mismatches, local KEM-key mismatches, and altered wrappers cannot recover the CEK.
+
+### Shared-mode recipient key orchestration (PR #13)
+
+- [x] Add a suite-selected recipient key handler using the immutable KEM, KDF, and AEAD registries.
+- [x] Generate one fresh 32-byte CEK and one random 16-byte container ID for a shared distribution.
+- [x] Require the owner as an explicit participant and enforce the 33-entry schema limit.
+- [x] Reject duplicate account fingerprints and duplicate KEM public-key fingerprints.
+- [x] Sort recipient entries by raw UTF-8 account-fingerprint bytes.
+- [x] Encapsulate separately for each participant and wrap the same CEK using the frozen HKDF and wrapper AAD transcripts.
+- [x] Verify account identity and recomputed local KEM public-key fingerprint before decapsulation.
+- [x] Collapse recipient lookup, KEM decapsulation, and wrapper authentication failures to one error.
+- [x] Best-effort wipe KEM shared secrets and derived wrapping keys; make returned CEK destruction explicit.
+- [x] Test owner plus multiple-recipient CEK recovery, duplicate rejection, key/identity mismatch, tampering, transplantation, recipient bounds, and CEK destruction.
+- [ ] Compose the recipient envelope into the complete V4 CBOR/header and authenticated stream writer.
+- [ ] Add end-to-end shared-ciphertext decryption tests for every authorized recipient.
+
 
 ## Phase 5 — Per-recipient distribution
 
@@ -317,4 +338,6 @@ Copy this into every implementation PR and update it before merge:
 | [PR #9](https://github.com/Majikah/majik-file/pull/9) | 2026-12-13 | V4 cryptographic transcript helpers and fixed known-answer vectors for KEM fingerprint, HKDF, wrapper AAD, metadata digest, chunk/manifest AAD, and nonce derivation | Merged — main CI passed |
 | [PR #10](https://github.com/Majikah/majik-file/pull/10) | 2026-12-13 | V4 21-byte envelope header and CBOR metadata codec; 13-byte record framing, complete-record parser, and strict record-sequence validator | Merged — Node 22/24 CI, 146 tests, and build passed; JavaScript/TypeScript CodeQL was still running at the last observed status |
 | [PR #11](https://github.com/Majikah/majik-file/pull/11) | 2026-12-13 | Authenticated uncompressed V4 chunk stream, encrypted deterministic-CBOR final manifest, exact EOF/digest/size verification, and transactional staging sink | Merged — Node 22/24 CI and both CodeQL analyses passed |
-| [PR #12](https://github.com/Majikah/majik-file/pull/12) | 2026-12-13 | Incremental Zstandard V4 compression/decompression, one-frame and window validation, checksum verification, and bounded plaintext publication | Draft — Node 22/24 CI passed (8 files, 170 tests each); CodeQL JavaScript/TypeScript and Actions passed. Recipient wrapping and Rust parity remain open |
+| [PR #12](https://github.com/Majikah/majik-file/pull/12) | 2026-12-13 | Incremental Zstandard V4 compression/decompression, one-frame and window validation, checksum verification, and bounded plaintext publication | Merged — Node 22/24 CI and both CodeQL analyses passed |
+
+| [PR #13](https://github.com/Majikah/majik-file/pull/13) | 2026-12-13 | Shared-mode recipient key orchestration, authenticated CEK wrapping, local identity/KEM-key checks, explicit CEK lifecycle, and tests | Draft — Node 22/24 typecheck, lint, tests, build, and both CodeQL analyses passed |

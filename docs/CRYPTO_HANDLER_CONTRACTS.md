@@ -1,6 +1,6 @@
 # Majik File Cryptographic Handler Contracts
 
-**Status:** Phase 3 runtime adapter and immutable registry baseline implemented; V4 writer/stream semantics remain unimplemented.  
+**Status:** Phase 3 runtime adapters/registries and the Phase 4 authenticated TypeScript stream and shared-mode recipient-key layer are implemented. Complete container integration, Rust parity, and public V4 writing remain gated.  
 **Last updated:** 2026-12-13  
 **Related:** [MASTERPLAN.md](../MASTERPLAN.md), [MJKB V4 proposal](./MJKB_V4_PROPOSAL.md)
 
@@ -146,3 +146,13 @@ The initial V4 suite descriptor and stream-profile identifier are provisional me
 - Keep V1–V3 decryption behavior unchanged.
 - Do not enable V4 writes or CLI V4 commands until Phase 4 is complete.
 
+
+## 11. V4 recipient key orchestration (PR #13)
+
+`MjkbV4RecipientKeyHandler` is the protocol orchestration layer above the stateless KEM, KDF, and AEAD adapters. It resolves the exact schema-1 suite through the immutable registries and does not choose algorithms from key lengths or fall back to another handler.
+
+Shared preparation requires an explicit owner identity and accepts additional public recipients. It rejects duplicate account fingerprints and duplicate KEM public-key fingerprints, enforces the 33-recipient bound, and sorts entries by raw UTF-8 account-fingerprint bytes. It generates one 16-byte container ID and one fresh 32-byte CEK, then independently encapsulates to each participant and wraps the same CEK with a recipient-specific HKDF-derived key, random 12-byte nonce, and the frozen wrapper AAD. No private key, shared secret, wrapping key, or CEK is serialized.
+
+Unwrapping selects the entry by the local Majik Key account fingerprint, compares the exact canonical public identity string, recomputes the fingerprint of the local selected KEM public key, and only then decapsulates. The wrapper AEAD authenticates the recovered key before it is returned. Recipient mismatch, decapsulation failure, and wrapper authentication failure share one outward decryption error.
+
+The returned contentKey is caller-owned and must be passed to the V4 stream layer and destroyed in a finally block using the returned destroy() method. JavaScript memory cleanup remains best-effort, not hard zeroization. This PR does not yet compose the prepared recipients and CEK into the full CBOR/header/stream writer, enable V4 in the facade, or implement per-recipient distribution.
