@@ -695,7 +695,7 @@ function registrySummary(entries: readonly unknown[]): Record<string, unknown>[]
   });
 }
 
-export async function runAlgorithms(json = false): Promise<CliResult> {
+export async function runAlgorithms(): Promise<CliResult> {
   const algorithms = {
     kem: registrySummary(KEM_HANDLER_REGISTRY.list()),
     encryption: registrySummary(ENCRYPTION_HANDLER_REGISTRY.list()),
@@ -713,7 +713,6 @@ export async function runAlgorithms(json = false): Promise<CliResult> {
     command: "algorithms",
     message: "Listed algorithms and protocol profiles registered by this Majik File build.",
     algorithms,
-    json,
   };
 }
 
