@@ -217,9 +217,11 @@ Fingerprint derivation must be domain-separated and include the algorithm identi
 
 ### 5.6 Current TypeScript stream implementation boundary
 
-Draft PR #11 adds an internal stream engine for the frozen V4 uncompressed profile. It encrypts and authenticates 1 MiB-or-smaller records with the registered AES-256-GCM handler, derives each record nonce and AAD from the frozen transcript helpers, and writes the deterministic-CBOR final manifest. The reader authenticates each record, verifies the final manifest, checks the observed chunk count, transformed/original sizes, SHA-256 digest, and exact EOF, and only then commits a caller-provided transactional staging sink. On failure it aborts the sink.
+Merged PR #11 established authenticated V4 record encryption/decryption and transactional staging for uncompressed streams. PR #12 adds the compressed profile using the installed Zstandard WASM streaming API. Compression is performed incrementally before AEAD chunking; the original plaintext is still hashed, and the manifest records original size/digest separately from the exact compressed transformed-stream length. Compressed empty files produce a non-empty Zstandard frame and therefore an authenticated data record before the mandatory manifest.
 
-This phase deliberately rejects `compressionApplied: true`; streaming Zstandard integration, one-frame validation, and decompression output bounds are not yet implemented. It also accepts a caller-prepared CEK and metadata envelope; recipient ML-KEM encapsulation, HKDF CEK wrapping, and identity selection are not yet orchestrated by the stream engine. It is not wired into `MajikFile.create()`, the protocol decrypt dispatcher, or any default writer path. V4 writing remains disabled until compression support, recipient orchestration, matching Rust vectors/implementation, and independent cryptographic review are complete.
+The V4 frame tracker accepts exactly one standard Zstandard frame. It rejects dictionary-coded and skippable frames, non-zero reserved/unused descriptor bits, second frames, trailing bytes, incomplete frames, and advertised windows above the configured ceiling. The default accepted window is 128 MiB and callers may set a lower `maxZstdWindowBytes`. Compression uses a frame checksum and decompression verifies it when present. Compressed input is fed to the decoder in 16 KiB slices; decoded output is checked incrementally against the exact public original-size bound and optional `maxBytes` and integer `maxExpansionRatio` limits before being staged. `maxTransformedBytes` limits authenticated compressed bytes on both writer and reader.
+
+The stream engine still accepts a caller-prepared metadata envelope and CEK. Recipient ML-KEM encapsulation/decapsulation, HKDF CEK wrapping, identity selection, and shared/per-recipient orchestration are not implemented here. It is not wired into `MajikFile.create()`, the protocol decrypt dispatcher, or any default writer path. V4 writing remains disabled until recipient orchestration, matching Rust vectors/implementation, historical fixtures, and independent cryptographic review are complete.
 
 ## 6. Legacy reading and migration
 
@@ -363,7 +365,7 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 | 1 | Freeze V1–V3 fixtures; approve handler interfaces and V4 identifiers | In progress — handler contracts and runtime compatibility tests added; historical fixtures still outstanding |
 | 2 | Extract versioned protocol handlers without changing legacy behavior | Complete — PR #5 merged; V1/V2/V3 dispatch and regression tests pass; provenance-backed historical fixtures remain outstanding as a Phase 1 compatibility gate |
 | 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Complete — PR #6 merged at ab908e93; runtime adapters, immutable registries, and provisional suite validation are in main |
-| 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PRs #7–#10 merged. Draft PR #11 adds authenticated uncompressed chunk encryption/decryption, the deterministic-CBOR final manifest, exact EOF/digest/size checks, and transactional output staging. Streaming Zstandard, recipient KEM/CEK-wrapper orchestration, Rust parity, and independent review remain outstanding; V4 is not connected to the public facade or enabled as a writer |
+| 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PRs #7–#11 merged. Draft PR #12 adds incremental Zstandard compression/decompression, strict single-frame/window validation, and output/expansion limits on top of the authenticated V4 stream engine. Recipient KEM/CEK-wrapper orchestration, Rust parity, historical fixtures, and independent review remain outstanding; V4 is not connected to the public facade or enabled as a writer |
 | 5 | Implement independent per-recipient encryption and distribution manifests | Planned |
 | 6 | Add migration APIs and versioned package exports | Planned |
 | 7 | Add Commander CLI and CLI-core operations | Planned |
@@ -423,3 +425,5 @@ Do not mark a task complete because code was drafted. It is complete only when t
 
 New decisions must be added here rather than silently changing earlier commitments.
 
+
+| 2026-12-13 | V4 Zstandard is a single streaming frame with a bounded advertised window and exact output-size verification | Prevents dictionary, skippable, concatenated, trailing, truncated, and oversized-window frames while preserving the manifest digest over original plaintext |
