@@ -339,8 +339,19 @@ export async function decryptMjkbV4SharedContainer(
   identity: MajikFileIdentity,
   options: MjkbV4SharedContainerDecryptOptions = {},
 ): Promise<MjkbV4DecryptionResult> {
+  if (
+    !staging ||
+    typeof staging.write !== "function" ||
+    typeof staging.commit !== "function" ||
+    typeof staging.abort !== "function"
+  ) {
+    throw MajikFileError.invalidInput(
+      "A transactional MJKB V4 staging sink with write, commit, and abort is required",
+    );
+  }
   const prefixReader = new MjkbV4PrefixReader(source);
   let contentKey: Uint8Array | undefined;
+  let delegatedToStreamReader = false;
   try {
     const headerBytes = await prefixReader.readExactly(21, "fixed header");
     const header = parseMjkbV4Header(headerBytes);
@@ -362,6 +373,7 @@ export async function decryptMjkbV4SharedContainer(
       identity,
     );
 
+    delegatedToStreamReader = true;
     return await decryptMjkbV4ContainerStream(
       prefixReader.replay(metadata.bytes),
       staging,
@@ -377,9 +389,11 @@ export async function decryptMjkbV4SharedContainer(
     );
   } catch (error) {
     // Recipient selection/CEK unwrap happens before the stream engine owns
-    // the staging sink. Abort here so every high-level failure is explicitly
-    // left unpublished.
-    await Promise.resolve(staging.abort(error)).catch(() => undefined);
+    // the staging sink. Abort here; after delegation, the stream reader owns
+    // transactional abort handling and must not receive a duplicate abort.
+    if (!delegatedToStreamReader) {
+      await Promise.resolve(staging.abort(error)).catch(() => undefined);
+    }
     throw error;
   } finally {
     secureFill(contentKey);
