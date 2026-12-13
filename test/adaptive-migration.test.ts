@@ -298,7 +298,7 @@ describe("adaptive V3-to-V4 migration", () => {
     });
   }, 180_000);
 
-  it("rejects an oversized V1/V2 Blob before attempting whole-buffer migration", async () => {
+  it("streams a V2 Blob above the adaptive threshold without using the whole-buffer decryptor", async () => {
     const v2 = await MajikFile.createV2({
       data: PLAINTEXT,
       userId: "adaptive-migration-legacy",
@@ -308,18 +308,19 @@ describe("adaptive V3-to-V4 migration", () => {
     });
     const destination = createDestination();
 
-    await expect(
-      MajikFile.migrateToV4Adaptive(
-        new Blob([v2.toBinaryBytes()]),
-        destination.sink,
-        {
-          sourceIdentity: owner.identity,
-          targetIdentity: owner.encryptionIdentity,
-          maxInMemoryBytes: 1,
-        },
-      ),
-    ).rejects.toThrow(/whole-buffer decryptor/);
-    expect(destination.state()).toEqual({ committed: false, aborted: false, writes: 0 });
+    const result = await MajikFile.migrateToV4Adaptive(
+      new Blob([v2.toBinaryBytes()]),
+      destination.sink,
+      {
+        sourceIdentity: owner.identity,
+        targetIdentity: owner.encryptionIdentity,
+        maxInMemoryBytes: 1,
+      },
+    );
+    expect(result.strategy).toBe("streaming");
+    expect(destination.state().committed).toBe(true);
+    expect(destination.state().aborted).toBe(false);
+    await decryptMigratedV4(destination.bytes(), owner.identity, PLAINTEXT);
   }, 180_000);
 
   it("classifies only explicit allocation failures and not arbitrary RangeErrors", () => {

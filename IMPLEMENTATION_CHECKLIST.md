@@ -259,7 +259,7 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Preserve source artifact, source container, plaintext, and target V4 container SHA-256 hashes (PR #17).
 - [x] Preserve exact old MJKS signature bytes and parsed evidence as source-only, unverified provenance; never attach it to the V4 target (PR #17).
 - [x] Add transactional adaptive Blob-to-storage V3 streaming migration directly into V4, with replayable memory-pressure fallback and verify-before-commit semantics (PR #18).
-- [ ] Add a bounded V1/V2 legacy streaming decryptor or equivalent secure temporary-storage migration path; their current AES-GCM/decompression readers remain whole-buffer.
+- [ ] Complete security validation for the bounded V1/V2 two-pass streaming path (PR #19): RustCrypto-backed incremental AES-256-GCM, constant-time final-tag comparison, built-in Zstandard streaming, exact two-pass plaintext size/digest comparison, and transactional V4 rollback.
 
 - [ ] Add optional re-signing of migrated containers.
 - [ ] Add createDistribution() shared and per-recipient modes.
@@ -269,6 +269,16 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Add V2 Majik Signature adapter and explicit async verification design.
 - [x] Document read-only inspection and its unauthenticated boundary (PR #16).
 - [x] Document the runtime compatibility matrix and automatic V1/V2/V3-to-V4 migration semantics (PR #17).
+
+### PR #19 — two-pass V1/V2 streaming migration
+
+- `MajikFile.migrateToV4Adaptive()` now routes large V1/V2 Blobs to a version-compatible streaming decryptor rather than rejecting them.
+- Legacy V1/V2 ciphertext remains one AES-256-GCM message. The Rust/WASM implementation uses AES/CTR/GHASH, retains the final 16-byte tag and final partial block, and compares the computed tag in constant time.
+- `update_into()` plaintext is provisional until finalization. The migration never publishes it directly; pass one verifies and hashes without retaining plaintext, and pass two sends it only to the V4 encryptor behind an unpublished sink.
+- V4 metadata uses the exact plaintext size from pass one. Pass two must independently authenticate/decompress and match the size and SHA-256 from pass one and V4's content digest before commit.
+- Built-in Zstandard streaming uses single-frame/window validation and byte limits; uncompressed V1/V2 are also supported. Custom compression adapters are not a streaming feature of this increment.
+- Tests cover AES-GCM known-answer interoperability, chunk boundaries, tampered ciphertext/tag, truncation, single/group recipient recovery, V1/V2 compressed and uncompressed cases, size/window limits, signed-source provenance, and transactional abort.
+- Independent security review and provenance-backed historical V1/V2 binaries remain release gates; this implementation is not an audited replacement for the legacy reader.
 
 ### PR #18 — adaptive transactional streaming migration
 
@@ -403,5 +413,6 @@ Copy this into every implementation PR and update it before merge:
 | [PR #14](https://github.com/Majikah/majik-file/pull/14) | 2026-12-13 | Complete low-level shared-container writer/reader composing recipient wrappers, deterministic CBOR/header, authenticated stream, and multi-recipient tests | Merged |
 | [PR #15](https://github.com/Majikah/majik-file/pull/15) | 2026-12-13 | Independent MJKB V4 per-recipient containers, typed owner-inclusive distribution, bounded streaming, digest consistency, cancellation, and rollback | Merged |
 | [PR #16](https://github.com/Majikah/majik-file/pull/16) | 2026-12-13 | Read-only version-neutral MJKB V1–V4 inspection and `MajikFile.inspect()` with optional MJKS trailer detection | Merged — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
-| [PR #17](https://github.com/Majikah/majik-file/pull/17) | 2026-12-13 | Automatic authenticated V1/V2/V3-to-V4 migration, source-only MJKS provenance, V4 structural validation, and cumulative runtime-generated predecessor compatibility matrix | Ready for review — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
-| [PR #18](https://github.com/Majikah/majik-file/pull/18) | 2026-12-13 | Adaptive transactional Blob migration with V3 streaming, narrowly classified memory-pressure fallback, source provenance, and verify-before-commit semantics | Ready for review — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed on implementation commit e275a908 |
+| [PR #17](https://github.com/Majikah/majik-file/pull/17) | 2026-12-13 | Automatic authenticated V1/V2/V3-to-V4 migration, source-only MJKS provenance, V4 structural validation, and cumulative runtime-generated predecessor compatibility matrix | Merged |
+| [PR #18](https://github.com/Majikah/majik-file/pull/18) | 2026-12-13 | Adaptive transactional Blob migration with V3 streaming, narrowly classified memory-pressure fallback, source provenance, and verify-before-commit semantics | Merged |
+| [PR #19](https://github.com/Majikah/majik-file/pull/19) | 2026-12-13 | Rust/WASM streaming AES-256-GCM legacy decryptor and two-pass transactional V1/V2-to-V4 streaming migration | Open — validation pending |
