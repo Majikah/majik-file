@@ -4,3 +4,4 @@ export * from "./io.js";
 export * from "./prompt.js";
 export * from "./key.js";
 export * from "./output.js";
+export * from "./operations.js";
