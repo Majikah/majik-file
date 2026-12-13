@@ -83,7 +83,7 @@ In shared mode, the owner is an explicit recipient and each participant receives
 
 In per-recipient mode, each output is an independent container with its own CEK, container identifier, KEM operation, wrapper, stream nonce base, encrypted stream, and manifest. Each output identifies only its intended recipient. The low-level distribution API requires a cleanup callback so completed outputs can be removed if later output generation fails.
 
-CEKs, KEM shared secrets, and wrapping keys must be short-lived. Native/Rust/WASM buffers can be explicitly cleared where supported. JavaScript runtime copies and garbage-collected values permit best-effort cleanup only; do not promise hard zeroization.
+CEKs, KEM shared secrets, and wrapping keys must be short-lived. Some native cryptographic implementations expose explicit clearing where supported. JavaScript runtime copies and garbage-collected values permit best-effort cleanup only; do not promise hard zeroization.
 
 ## Public exports
 
