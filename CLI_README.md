@@ -72,7 +72,7 @@ V1–V3 use the existing legacy convenience decrypt path and are limited to **12
 | Option | Description |
 |---|---|
 | `--key <path>` | Required recipient Majik Key account. |
-| `-o, --output <path>` | Plaintext destination. Defaults to the input filename without the trailing `.mjkb` extension, in the current working directory. |
+| `-o, --output <path>` | Plaintext destination. Defaults to the input filename without the trailing `.mjkb` extension, beside the input file. |
 | `--passphrase-stdin` | Read the key passphrase from the first line of stdin. |
 | `--max-bytes <bytes>` | Optional maximum plaintext size, including for streamed V4 decryption. |
 | `--overwrite` | Allow replacing the destination file. |
