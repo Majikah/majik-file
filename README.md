@@ -155,21 +155,26 @@ key. `MajikFile.decrypt()` currently decrypts V1–V3. V4 authenticated content
 decryption remains explicit through the `MJKBV4` container APIs and writes
 to a transactional staging sink.
 
-### V1 migration
+### Automatic migration to V4
 
-`MajikFile.migrateV1ToV3(source, options)` authenticates/decrypts one V1
-container before writing a new V3 container. The source decrypting identity
-and destination encryption identity are separate, so a recipient may migrate
-a file into a new owner/recipient set. The returned provenance includes SHA-256
-hashes of the exact source artifact, source MJKB body, plaintext, and new
-container.
+`MajikFile.migrateToV4(source, options)` detects a V1, V2, or V3 source
+and migrates it directly into the canonical V4 shared-container format. It
+authenticates/decrypts with the source version's reader before writing any V4
+output. The source decrypting identity and new V4 owner/recipient set are
+separate, so an authorized old recipient can migrate the file into a new
+recipient policy.
 
-When a V1 source has an MJKS trailer, the migration result retains the exact
-signature JSON bytes and the parsed record when possible. That evidence is
+The returned binary is V4 CBOR and the provenance includes SHA-256 hashes of
+the exact source artifact, source MJKB body, recovered plaintext, and new V4
+container. V4's compression defaults to the existing MIME-based policy and
+can be overridden.
+
+When a predecessor has an MJKS trailer, the migration result retains the
+exact signature JSON bytes and parsed record when possible. That evidence is
 explicitly marked `not-verified` and `source-container-only`; it is never
-attached to or represented as a signature over the new V3 ciphertext. The new
-file is unsigned until separately signed by the caller.
-
+attached to or represented as a signature over the new V4 ciphertext. V4
+inputs are already current and are rejected by the migration operation rather
+than needlessly re-encrypted. Migration never overwrites the input artifact.
 
 ---
 

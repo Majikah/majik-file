@@ -29,7 +29,13 @@ The matrix tests the cumulative release contract against the production handlers
 - V1–V3 pass through the declared-version parser and `MajikFile.decrypt()`, which authenticates and decrypts with the matching legacy/version-specific handler.
 - V4 uses `MajikFile.inspect()` for metadata and `decryptMjkbV4SharedContainer()` for authenticated decryption into a transactional staging sink. V4 is intentionally not routed through the legacy `MajikFile.decrypt()` facade yet.
 - The current reader decrypts V1/V2/V3/V4 group containers for the owner and named recipient.
-- V1 migration tests authenticate/decrypt the source before writing V3 and retain optional source-signature evidence without representing it as a signature over the new output.
+- V1/V2/V3 migration tests authenticate/decrypt each source before writing V4 and retain optional source-signature evidence without representing it as a signature over the new output.
+
+## Automatic migration target
+
+The preferred upgrade target is V4. `MajikFile.migrateToV4()` detects V1/V2/V3, uses the declared source version's reader, then encrypts directly into a V4 shared container. It does not first normalize through V3. V4 inputs are already current and are rejected by this migration API. The source file is not overwritten.
+
+The current migration API decrypts legacy sources into memory before writing V4. A future storage-oriented streaming overload is still required for very large historical containers and for workflows that must avoid holding the full plaintext/container in memory.
 
 ## Frozen historical corpus remains a separate requirement
 

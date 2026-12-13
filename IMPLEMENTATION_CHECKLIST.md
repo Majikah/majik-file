@@ -254,12 +254,11 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Implement `MajikFile.inspect()` without requiring private keys (PR #16).
 - [x] Add cumulative V1/V2/V3/V4 predecessor-reader compatibility matrix using runtime-generated containers (PR #17).
 - [x] Ensure V4 structural validation recognises V4 header/CBOR metadata through `MajikFile.isValidMJKB()` (PR #17).
-- [x] Implement authenticated V1 decrypt-and-re-encrypt migration to the current stable V3 writer (PR #17).
-- [ ] Implement legacy V2 decrypt-and-re-encrypt migration.
-- [ ] Implement legacy V3 decrypt-and-re-encrypt migration.
-- [ ] Require successful authentication/decryption before exporting V4.
-- [x] Preserve source artifact, source container, plaintext, and target container SHA-256 hashes (PR #17).
-- [x] Preserve exact old MJKS signature bytes and parsed evidence as source-only, unverified provenance (PR #17).
+- [x] Implement automatic V1/V2/V3 detection and authenticated decrypt-and-re-encrypt migration directly into V4 shared containers (PR #17).
+- [x] Require successful predecessor authentication/decryption and decompression before V4 encryption starts (PR #17).
+- [x] Preserve source artifact, source container, plaintext, and target V4 container SHA-256 hashes (PR #17).
+- [x] Preserve exact old MJKS signature bytes and parsed evidence as source-only, unverified provenance; never attach it to the V4 target (PR #17).
+- [ ] Add a transactional streaming-to-storage migration overload for files larger than the current in-memory legacy decrypt boundary.
 - [ ] Add optional re-signing of migrated containers.
 - [ ] Add createDistribution() shared and per-recipient modes.
 - [ ] Keep create() stable for one-file shared mode.
@@ -269,15 +268,17 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Document read-only inspection and its unauthenticated boundary (PR #16).
 - [x] Document the runtime compatibility matrix and V1 migration semantics (PR #17).
 
-### PR #17 — V1 migration and compatibility matrix
+### PR #17 — cumulative compatibility matrix and automatic V4 migration
 
 - The generated matrix uses the existing V1 mock legacy builder, `MajikFile.createV2()`, `MajikFile.create()`, and the explicit V4 shared-container writer.
 - V1–V3 are parsed and decrypted through the legacy/version-specific dispatcher; V4 is inspected with the version-neutral parser and decrypted through the explicit transactional V4 container reader.
 - The V4 compatibility row proves the current reader handles every predecessor. Group fixtures also prove the owner and named recipient can decrypt V1, V2, V3, and V4 shared containers.
 - Runtime vectors are not historical release artifacts; the provenance-backed fixture corpus remains open.
-- `MajikFile.migrateV1ToV3()` only accepts V1, decrypts/authenticates before creating a V3 output, and supports distinct source and target identities.
-- Migration provenance records SHA-256 of source artifact, source container, plaintext, and new target container. An old MJKS trailer is returned verbatim as unverified source-container-only evidence and is not attached to the target.
-- The V2/V3 migration APIs and V4 output migration remain future increments.
+- `MajikFile.migrateToV4()` detects V1/V2/V3, authenticates/decrypts the exact source version, then writes one V4 shared container directly (no intermediate V3).
+- Migration supports a distinct source decrypting identity and new V4 owner/recipient policy.
+- Provenance records SHA-256 of the exact source artifact, source MJKB body, plaintext, and new V4 container. An old MJKS trailer is returned verbatim as unverified source-container-only evidence and is never attached to the target.
+- V4 inputs are already current and are rejected by the migration API rather than re-encrypted. Migration never overwrites the source.
+- A transactional streaming-to-storage migration overload and default V4 writer selection remain future increments.
 
 ### PR #16 — read-only metadata inspection
 

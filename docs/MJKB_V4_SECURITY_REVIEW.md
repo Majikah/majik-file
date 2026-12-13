@@ -75,7 +75,7 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 - [ ] V1, V2, and V3 readers remain isolated and covered by provenance-backed frozen artifacts; runtime-generated compatibility vectors are not a substitute.
 - [x] Runtime-generated V1/V2/V3/V4 single- and group-container tests exercise cumulative reader support (PR #17).
 - [x] Legacy XOR key recovery remains confined to V1/V2/V3 read-only compatibility paths.
-- [x] V1 migration requires successful AEAD decryption/decompression before V3 output creation (PR #17).
+- [x] V1/V2/V3 migration requires successful version-specific authenticated decryption/decompression before V4 output creation (PR #17).
 - [x] Original MJKS signature bytes remain source-only, unverified evidence and are not attached to migrated output (PR #17).
 - [ ] V4 export migration must require authenticated V4 final-manifest validation before release integration.
 - [ ] Confirm legacy reader behavior remains unchanged by V4 handler registration in a separate security review.
@@ -117,4 +117,4 @@ The version-neutral TypeScript inspection API parses public V1–V3 JSON payload
 
 ### PR #17 migration and compatibility boundary
 
-The current migration API accepts only V1 and writes V3, the stable facade format in this branch. It separates the source decrypting identity from the destination encryption identity and creates no target until legacy authentication/decompression succeeds. The returned provenance includes hashes of the exact source artifact, source MJKB body, plaintext, and destination container. Optional MJKS evidence is copied verbatim and marked unverified/source-container-only. This is not a V4 migration path and does not complete the independent review or frozen-fixture requirements.
+The migration API auto-detects V1, V2, or V3 and writes a V4 shared container directly. It separates the source decrypting identity from the destination V4 owner/recipient identity set and creates no target until the matching legacy authentication/decompression succeeds. The returned provenance includes hashes of the exact source artifact, source MJKB body, plaintext, and destination V4 container. Optional MJKS evidence is copied verbatim and marked unverified/source-container-only. This does not complete the independent review or frozen-fixture requirements; V4 files above the legacy in-memory decrypt boundary still need a transactional streaming migration/storage overload.

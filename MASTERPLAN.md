@@ -263,7 +263,7 @@ PR #17 adds a runtime-generated compatibility matrix for V1, V2, V3, and V4. The
 
 The current V4 reader is required to retain V1–V3 decryption support. Legacy V1–V3 are read through their existing version-specific handlers and `MajikFile.decrypt()`; V4 is inspected with `MajikFile.inspect()` and authenticated through the explicit shared/per-recipient V4 container readers. The stable facade is not silently switched to V4 in this increment.
 
-PR #17 also adds the first explicit migration operation, `MajikFile.migrateV1ToV3()`. It authenticates and decrypts a V1 source before creating a V3 target, supports a distinct source decrypting identity and target encryption identity, preserves source/target artifact and plaintext hashes, and returns exact old MJKS trailer bytes as source-only, unverified evidence. V2 and V3 migrations, V4 migration export, automatic re-signing, and stable-facade V4 selection remain separate follow-ups.
+PR #17 also adds `MajikFile.migrateToV4()`, a single automatic predecessor migration path for V1, V2, and V3. It detects the source version, uses the exact version-specific authenticated decryptor, then writes one canonical V4 shared container directly—there is no intermediate V3 output. Source decrypting identity and new owner/recipient policy are independent. Provenance records hashes of the exact source artifact, source MJKB body, plaintext, and new V4 container; an old MJKS trailer is retained as source-only, unverified evidence. V4 inputs are already current and are rejected by this migration operation rather than needlessly re-encrypted. Migration never overwrites the original artifact.
 
 Migration flow:
 
