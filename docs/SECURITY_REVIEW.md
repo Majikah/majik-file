@@ -122,7 +122,6 @@ The items below are review questions. Checked implementation items in the protoc
 - [x] V1/V2/V3 migration requires successful version-specific authenticated decryption/decompression before V4 output creation (PR #17).
 - [x] Original MJKS signature bytes remain source-only, unverified evidence and are not attached to migrated output (PR #17).
 - [x] V3 stream migration authenticates the source final manifest and verifies source/target plaintext digest equality before committing staged V4 output (PR #18).
-- [x] V1/V2 two-pass migration validates the original single-message GCM tag in both passes, compares exact plaintext size/digest, bounds built-in Zstandard streaming, and aborts staged V4 output on failure (PR #19 automated tests).
 - [x] Migration provenance distinguishes encrypted-body authentication from source metadata integrity: V1/V2 JSON metadata is not bound to GCM; V3 payload metadata is transcript-bound (PR #20 regression tests).
 - [x] V1/V2 JSON payloads are bounded to 1 MiB before parsing, use fatal UTF-8, and enforce canonical fixed-length ML-KEM/encrypted-key fields plus group-recipient bounds and duplicate checks (PR #21).
 - [x] The V4-backed JSON/binary reconstruction path authenticates recipient wrapping, chunk records, final manifest, plaintext digest, and exact EOF before returning an already-V4 file (PR #22).
@@ -148,6 +147,6 @@ V3 is different: it has independently authenticated records and an authenticated
 
 ## Required independent reviewer output
 
-A completed review should identify the exact repository commit, toolchain, dependencies, and files examined; confirm or correct the threat model; report findings with severity, preconditions, impact, and remediation; independently assess GCM correctness, provisional-plaintext handling, two-pass migration, decompression limits, staging transactions, V4 key schedules, nonce construction, CBOR parsing, recipient isolation, record sequencing, and finalization; and provide retest evidence plus a residual-risk statement.
+A completed review should identify the exact repository commit, toolchain, dependencies, and files examined; confirm or correct the threat model; report findings with severity, preconditions, impact, and remediation; independently assess legacy V1/V2 whole-buffer GCM authentication, V3 stream record/manifest handling, decompression limits, staging transactions, V4 key schedules, nonce construction, CBOR parsing, recipient isolation, record sequencing, and finalization; and provide retest evidence plus a residual-risk statement.
 
 The review must explicitly address unauthenticated V1/V2 metadata and the absence of provenance-backed historical fixtures. Internal review, CodeQL, KATs, differential tests, dependency security reports, or a bounded fuzz smoke run must not be represented as an independent cryptographic audit.
