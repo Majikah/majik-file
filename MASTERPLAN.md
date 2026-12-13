@@ -265,6 +265,14 @@ The current V4 reader is required to retain V1–V3 decryption support. Legacy V
 
 PR #17 also adds `MajikFile.migrateToV4()`, a single automatic predecessor migration path for V1, V2, and V3. It detects the source version, uses the exact version-specific authenticated decryptor, then writes one canonical V4 shared container directly—there is no intermediate V3 output. Source decrypting identity and new owner/recipient policy are independent. Provenance records hashes of the exact source artifact, source MJKB body, plaintext, and new V4 container; an old MJKS trailer is retained as source-only, unverified evidence. V4 inputs are already current and are rejected by this migration operation rather than needlessly re-encrypted. Migration never overwrites the original artifact.
 
+### 6.3 Adaptive migration and V3 streaming path
+
+PR #18 adds `MajikFile.migrateToV4Adaptive()` for replayable Blob sources and a transactional destination sink. Its default 32 MiB source-size threshold routes larger V3 files directly through the authenticated V3 chunk reader and into the V4 chunk writer. The source/target plaintext SHA-256 values and actual plaintext size are compared before the sink commits. The V3 final-manifest size is read provisionally for the V4 metadata header, but it is not trusted until the V3 reader authenticates the manifest.
+
+For smaller sources, the existing in-memory migration is attempted first. Only explicit, known allocation failures (such as typed-array/ArrayBuffer allocation failures and the corresponding allocation error codes) trigger a retry, and only V3 can use the existing streaming path. A replayable Blob provides a fresh source for the retry. Fatal heap/process OOM is not reliably catchable and must not be the primary routing mechanism.
+
+V1/V2 continue to use whole-buffer AES-GCM and whole-buffer decompression. The adaptive API rejects V1/V2 Blobs above the configured threshold instead of pretending that their readers can stream. A bounded V1/V2 legacy decryptor or temporary-storage cryptographic implementation is a separate security-sensitive milestone. The default source threshold is a routing heuristic, not a guarantee of peak heap use or a decompression-bomb limit.
+
 Migration flow:
 
 1. Detect the exact declared MJKB version.
@@ -398,7 +406,7 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 | 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Complete — PR #6 merged at ab908e93; runtime adapters, immutable registries, and provisional suite validation are in main |
 | 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PRs #7–#14 merged. TypeScript has deterministic-CBOR metadata, the fixed header, authenticated streaming, bounded Zstandard, recipient wrapping, and shared-container composition. Rust parity, historical fixtures, cross-language fixtures, and independent review remain release gates; V4 is not connected to the public facade or enabled as a writer |
 | 5 | Implement independent per-recipient encryption and distribution manifests | In progress — PR #15 adds TypeScript one-recipient containers, owner-inclusive typed distribution, bounded concurrent streaming, source-digest consistency checks, isolated-decryption tests, cancellation, and rollback hooks. A standalone on-disk distribution manifest and spool/tee optimization remain deferred |
-| 6 | Add migration APIs and versioned package exports | In progress — PR #16 added V1–V4 inspection; PR #17 adds cumulative runtime-generated predecessor compatibility and automatic authenticated V1/V2/V3-to-V4 migration with source provenance. Streaming storage migration, package subpath exports, and facade write selection remain open |
+| 6 | Add migration APIs and versioned package exports | In progress — PR #16 added V1–V4 inspection; PR #17 adds cumulative runtime-generated predecessor compatibility and automatic authenticated V1/V2/V3-to-V4 migration with source provenance. V1/V2 streaming legacy decryption, package subpath exports, and facade write selection remain open |
 | 7 | Add Commander CLI and CLI-core operations | Planned |
 | 8 | Complete Rust V4 parity and shared vectors | Planned |
 | 9 | Security review, large-file/performance hardening, documentation, release rehearsal | Planned |

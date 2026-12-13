@@ -258,7 +258,9 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [x] Require successful predecessor authentication/decryption and decompression before V4 encryption starts (PR #17).
 - [x] Preserve source artifact, source container, plaintext, and target V4 container SHA-256 hashes (PR #17).
 - [x] Preserve exact old MJKS signature bytes and parsed evidence as source-only, unverified provenance; never attach it to the V4 target (PR #17).
-- [ ] Add a transactional streaming-to-storage migration overload for files larger than the current in-memory legacy decrypt boundary.
+- [x] Add transactional adaptive Blob-to-storage V3 streaming migration directly into V4, with replayable memory-pressure fallback and verify-before-commit semantics (PR #18).
+- [ ] Add a bounded V1/V2 legacy streaming decryptor or equivalent secure temporary-storage migration path; their current AES-GCM/decompression readers remain whole-buffer.
+
 - [ ] Add optional re-signing of migrated containers.
 - [ ] Add createDistribution() shared and per-recipient modes.
 - [ ] Keep create() stable for one-file shared mode.
@@ -267,6 +269,17 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Add V2 Majik Signature adapter and explicit async verification design.
 - [x] Document read-only inspection and its unauthenticated boundary (PR #16).
 - [x] Document the runtime compatibility matrix and automatic V1/V2/V3-to-V4 migration semantics (PR #17).
+
+### PR #18 — adaptive transactional streaming migration
+
+- `MajikFile.migrateToV4Adaptive(sourceBlob, destinationSink, options)` accepts replayable Blob input and an unpublished destination with write/commit/abort.
+- A 32 MiB default source-size threshold sends larger V3 files directly through `decryptReaderToWriter()` and `encryptMjkbV4SharedContainer()`; the pipeline is backpressured through a TransformStream bridge.
+- V3 final-manifest original size is used provisionally for the V4 metadata header; the V3 reader must authenticate the final manifest and prove the actual output size before the V4 destination can commit.
+- V3 source and V4 target plaintext SHA-256 values are compared. Artifact/container/target hashes and exact optional MJKS signature bytes remain in provenance.
+- Smaller inputs use the existing in-memory migration path first. Only explicitly classified, recoverable typed-array/ArrayBuffer allocation failures trigger a streaming retry, and only for V3 with the replayable original Blob.
+- V1/V2 files above the configured threshold are rejected; their current whole-buffer AES-GCM and decompression paths do not become streamable merely by catching an allocation failure.
+- Fatal process/heap OOM is not guaranteed to be catchable. The source-size threshold is proactive routing, not a strict memory ceiling or decompression expansion limit.
+- Tests cover small in-memory routing, large V3 streaming, signed-source provenance, authenticated target decryption, rollback on source-manifest authentication failure, V1/V2 size rejection, and memory-error classification.
 
 ### PR #17 — cumulative compatibility matrix and automatic V4 migration
 
@@ -391,3 +404,4 @@ Copy this into every implementation PR and update it before merge:
 | [PR #15](https://github.com/Majikah/majik-file/pull/15) | 2026-12-13 | Independent MJKB V4 per-recipient containers, typed owner-inclusive distribution, bounded streaming, digest consistency, cancellation, and rollback | Merged |
 | [PR #16](https://github.com/Majikah/majik-file/pull/16) | 2026-12-13 | Read-only version-neutral MJKB V1–V4 inspection and `MajikFile.inspect()` with optional MJKS trailer detection | Merged — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
 | [PR #17](https://github.com/Majikah/majik-file/pull/17) | 2026-12-13 | Automatic authenticated V1/V2/V3-to-V4 migration, source-only MJKS provenance, V4 structural validation, and cumulative runtime-generated predecessor compatibility matrix | Ready for review — Node 22/24 CI, CodeQL JavaScript/TypeScript + Actions, and Socket Security passed |
+| [PR #18](https://github.com/Majikah/majik-file/pull/18) | 2026-12-13 | Adaptive transactional Blob migration with V3 streaming, narrowly classified memory-pressure fallback, source provenance, and verify-before-commit semantics | Draft — validation pending |
