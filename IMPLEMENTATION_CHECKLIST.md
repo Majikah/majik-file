@@ -298,6 +298,12 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 - [ ] Obtain independent cryptographic review using [the Legacy V1/V2 AES-GCM Streaming Migration Review Guide](./docs/LEGACY_STREAMING_GCM_REVIEW_GUIDE.md).
 - [ ] Obtain provenance-backed historical V1/V2 binary fixtures; runtime-generated compatibility containers are not substitutes.
 
+**Validation evidence (implementation commit `661924dce61db3e74ea06433096973001870f99d`):**
+- Node 22 and Node 24: Rust streaming GCM tests, TypeScript type-check, lint, 17 test files / 251 tests (including 29 legacy payload hardening cases), and build all passed.
+- CodeQL JavaScript/TypeScript and Actions passed with no new alerts.
+- Socket Security Project Report passed; PR Alerts completed as skipped because the change introduced no dependency diff.
+- This evidence is automated validation, not an independent cryptographic review.
+
 ### PR #19 — two-pass V1/V2 streaming migration
 
 - `MajikFile.migrateToV4Adaptive()` now routes large V1/V2 Blobs to a version-compatible streaming decryptor rather than rejecting them.
@@ -445,4 +451,4 @@ Copy this into every implementation PR and update it before merge:
 | [PR #18](https://github.com/Majikah/majik-file/pull/18) | 2026-12-13 | Adaptive transactional Blob migration with V3 streaming, narrowly classified memory-pressure fallback, source provenance, and verify-before-commit semantics | Merged |
 | [PR #19](https://github.com/Majikah/majik-file/pull/19) | 2026-12-13 | Rust/WASM streaming AES-256-GCM legacy decryptor, key-copy zeroization, and two-pass transactional V1/V2-to-V4 streaming migration | Merged — Node 22/24 Rust tests, typecheck, lint, integration tests and build; CodeQL JavaScript/TypeScript + Actions; Socket checks passed on `8646d430` |
 | [PR #20](https://github.com/Majikah/majik-file/pull/20) | 2026-12-13 | RustCrypto GHASH replacement, GCM KAT/differential tests, streaming fuzz harness, and explicit legacy metadata-integrity provenance | Merged — Node 22/24, CodeQL, Socket, and 60-second cargo-fuzz passed on final head `afd8d7c`; merge commit `5bf9f94` |
-| [PR #21](https://github.com/Majikah/majik-file/pull/21) | 2026-12-13 | Bound and strictly validate V1/V2 JSON payloads, canonical recipient key material, and direct resolver inputs; add adversarial parser tests and external-review guide | Implementation prepared — CI pending |
+| [PR #21](https://github.com/Majikah/majik-file/pull/21) | 2026-12-13 | Bound and strictly validate V1/V2 JSON payloads, canonical recipient key material, and direct resolver inputs; preserve the historical 101-entry read ceiling; add adversarial tests and external-review guide | Ready for review — Node 22/24, CodeQL, and Socket checks passed on implementation commit `661924d` |

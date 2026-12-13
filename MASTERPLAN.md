@@ -281,6 +281,12 @@ For smaller sources, the existing in-memory migration is attempted first. Only e
 
 The Rust/WASM stream wrapper remains security-sensitive integration code and has not received independent cryptographic review. RustCrypto GHASH reduces handwritten cryptographic code but does not audit the custom AES-CTR/GHASH sequencing, GCM buffering/tag lifecycle, or the surrounding migration pipeline. The reviewer handoff and required questions are tracked in [the Legacy V1/V2 AES-GCM Streaming Migration Review Guide](./docs/LEGACY_STREAMING_GCM_REVIEW_GUIDE.md). Historical V1/V2 binaries are still unavailable; runtime-generated protocol vectors and primitive-level KATs are not frozen historical fixtures. Independent review and provenance-backed historical artifacts remain release gates.
 
+
+### PR #21 — strict legacy V1/V2 payload boundaries
+
+PR #21 applies the existing 1 MiB JSON ceiling in the shared parser before decoding, uses fatal UTF-8, requires exactly one recipient representation, validates canonical fixed-size KEM/key-wrap values, rejects duplicate group identities, and bounds legacy metadata. Direct AES-key resolution repeats the critical key-material checks. The legacy read maximum is kept separate from the current new-file policy: the historical V1 specification permits 100 additional recipients, so V1/V2 readers and inspection accept up to 101 group entries including the owner. This does not raise the current creation limit.
+
+
 Migration flow:
 
 1. Detect the exact declared MJKB version.
