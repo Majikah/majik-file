@@ -130,9 +130,14 @@ Legend: [x] complete, [ ] not complete, [-] deliberately deferred or blocked.
 
 ### TypeScript CBOR and shared-mode implementation
 
-- [ ] Implement CBOR encoder and strict decoder.
-- [ ] Encode cryptographic fields as native CBOR byte strings.
-- [ ] Enforce input size, nesting, item count, and payload limits.
+- [x] Implement the restricted deterministic-CBOR encoder/decoder for unsigned integers, byte/text strings, arrays, integer-keyed maps, booleans, and null.
+- [x] Reject non-shortest values, unordered/duplicate map keys, invalid UTF-8, indefinite lengths, tags, negative integers, floats, unsupported simple values, and trailing bytes.
+- [x] Enforce payload byte, nesting-depth, and total-item limits.
+- [x] Implement MJKB V4 schema-1 payload encode/decode validation and exact field/recipient constraints.
+- [x] Add fixed canonical CBOR primitive vectors and payload round-trip/negative tests.
+- [ ] Add independent full-payload and cryptographic transcript vectors, then matching Rust vectors.
+- [ ] Encode cryptographic fields as native CBOR byte strings in the V4 writer.
+- [ ] Enforce caller-configured input size, output size, and stream limits in the V4 reader/writer.
 - [ ] Implement V4 header parser/writer.
 - [ ] Resolve the exact suite identifier through CryptoSuiteRegistry and reject unknown or mismatched components.
 - [ ] Implement recipient KEM encapsulation.
