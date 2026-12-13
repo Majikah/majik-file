@@ -1,7 +1,10 @@
 {
   "compilerOptions": {
     "target": "ESNext",
-    "lib": ["ESNext", "DOM"],
+    "lib": [
+      "ESNext",
+      "DOM"
+    ],
     "module": "NodeNext",
     "declaration": true,
     "outDir": "dist",
@@ -10,8 +13,18 @@
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
-    "types": ["vitest/globals"]
+    "types": [
+      "vitest/globals",
+      "node"
+    ]
   },
-  "include": ["src/**/*", "src"],
-  "exclude": ["demo", "node_modules", "dist"]
+  "include": [
+    "src/**/*",
+    "src"
+  ],
+  "exclude": [
+    "demo",
+    "node_modules",
+    "dist"
+  ]
 }
