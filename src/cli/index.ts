@@ -2,47 +2,276 @@
 /**
  * Majik File command-line interface.
  *
- * The CLI is a thin Node.js adapter around the public Majik File protocol API.
- * It does not implement its own cryptographic primitives.
+ * Usage:
+ *   mjkb encrypt ./document.pdf --key ./owner.mjkkey
+ *   mjkb inspect ./document.pdf.mjkb
+ *
+ * Passphrases are supplied by a hidden TTY prompt, MAJIK_FILE_PASSPHRASE,
+ * or --passphrase-stdin. They are never accepted as command-line arguments.
  */
 import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Command } from "commander";
+import { Command, CommanderError } from "commander";
 
-import { printFailure } from "../cli-core/index.js";
+import {
+  CliError,
+  UsageError,
+  printFailure,
+  printJsonResult,
+  printResult,
+  runDecrypt,
+  runEncrypt,
+  runInspect,
+  runMigrate,
+  runValidate,
+  runAlgorithms,
+  type EncryptOptions,
+  type DecryptOptions,
+  type InspectOptions,
+  type MigrateOptions,
+  type ValidateOptions,
+} from "../cli-core/index.js";
+
+type RawOptions = Record<string, unknown>;
 
 const require = createRequire(import.meta.url);
 const { version } = require("../../package.json") as { version: string };
 
+function parsePositiveInteger(value: string, label: string): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    throw new UsageError(`${label} must be a positive safe integer.`);
+  }
+  return parsed;
+}
+
+function parseCsv(value: string, previous: string[] = []): string[] {
+  return [
+    ...previous,
+    ...value.split(",").map((item) => item.trim()).filter(Boolean),
+  ];
+}
+
+function bool(options: RawOptions, name: string): boolean {
+  return options[name] === true;
+}
+
+function optionalString(options: RawOptions, name: string): string | undefined {
+  const value = options[name];
+  return typeof value === "string" ? value : undefined;
+}
+
+function stringArray(options: RawOptions, name: string): string[] {
+  const value = options[name];
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+function maxBytes(options: RawOptions): number | undefined {
+  const value = options.maxBytes;
+  if (typeof value !== "string") return undefined;
+  return parsePositiveInteger(value, "--max-bytes");
+}
+
+async function execute(
+  operation: () => Promise<import("../cli-core/types.js").CliResult>,
+  json: boolean,
+): Promise<void> {
+  try {
+    const result = await operation();
+    if (json) printJsonResult(result);
+    else printResult(result);
+    process.exitCode = result.ok ? 0 : 1;
+  } catch (error) {
+    printFailure(error, json);
+    throw error;
+  }
+}
+
+function buildEncryptOptions(input: string, options: RawOptions): EncryptOptions {
+  const distribution = optionalString(options, "distribution") ?? "shared";
+  if (distribution !== "shared" && distribution !== "per-recipient") {
+    throw new UsageError("--distribution must be shared or per-recipient.");
+  }
+  return {
+    input,
+    key: optionalString(options, "key")!,
+    recipients: stringArray(options, "recipient"),
+    distribution,
+    output: optionalString(options, "output"),
+    overwrite: bool(options, "overwrite"),
+    compress: bool(options, "compress"),
+    concurrency: options.concurrency as number | undefined ?? 1,
+    maxBytes: maxBytes(options),
+    json: bool(options, "json"),
+  };
+}
+
+/** Exported so tests can exercise the real Commander command tree. */
 export function createCli(): Command {
-  return new Command()
+  const program = new Command();
+  program
     .name("mjkb")
-    .description("Create, inspect, validate, migrate, and decrypt Majik Key Binary containers.")
+    .description("Encrypt, decrypt, inspect, validate, and migrate Majik Key Binary containers.")
     .version(version, "-V, --version", "Print the CLI version.")
+    .exitOverride()
     .showHelpAfterError()
     .showSuggestionAfterError()
     .addHelpText(
       "after",
       `
-Examples:
-  mjkb --help
-  mjkb --version
+Quick start:
+  mjkb encrypt ./report.pdf --key ./owner.mjkkey
+  mjkb decrypt ./report.pdf.mjkb --key ./recipient.mjkkey
+  mjkb inspect ./report.pdf.mjkb
+  mjkb validate ./report.pdf.mjkb
+  mjkb algorithms
 
-Use "mjkb <command> --help" for command-specific options.
+Encryption defaults to MJKB V4 shared-container mode. Use
+--distribution per-recipient to create independent outputs. Legacy V1–V3
+decrypt and migration use a bounded in-memory compatibility path.
+
+Passphrases are never accepted as arguments:
+  MAJIK_FILE_PASSPHRASE  environment variable
+  --passphrase-stdin     read the first stdin line
+
+Exit codes: 0 success · 1 operation failure · 2 usage error · 130 cancelled.
 `,
     );
+
+  program
+    .command("encrypt <input>")
+    .description("Encrypt a file into MJKB V4 (shared mode by default).")
+    .requiredOption("--key <path>", "Owner Majik Key JSON or .mjkkey account.")
+    .option("--recipient <path>", "Additional recipient key; repeat for multiple recipients.", (value, previous: string[]) => [...previous, value], [])
+    .addOption(new (require("commander").Option)("--distribution <mode>", "Recipient distribution model.")
+      .choices(["shared", "per-recipient"])
+      .default("shared"))
+    .option("-o, --output <path>", "Output file in shared mode, or output directory in per-recipient mode.")
+    .option("--overwrite", "Allow replacing existing output files.")
+    .option("--compress", "Compress the source stream with the MJKB V4 Zstandard profile.")
+    .addOption(new (require("commander").Option)("--concurrency <count>", "Parallel per-recipient outputs (1–4).")
+      .argParser((value: string) => parsePositiveInteger(value, "--concurrency"))
+      .default(1))
+    .option("--max-bytes <bytes>", "Reject input files larger than this many bytes.")
+    .option("--json", "Emit machine-readable JSON.")
+    .action(async (input: string, options: RawOptions) => {
+      const parsed = buildEncryptOptions(input, options);
+      await execute(() => runEncrypt(parsed), parsed.json);
+    });
+
+  program
+    .command("decrypt <input>")
+    .description("Decrypt MJKB V1–V4 to a plaintext file.")
+    .requiredOption("--key <path>", "Recipient Majik Key JSON or .mjkkey account.")
+    .option("-o, --output <path>", "Plaintext output path (defaults to the input filename without .mjkb).")
+    .option("--overwrite", "Allow replacing an existing output file.")
+    .option("--passphrase-stdin", "Read the account passphrase from the first line of stdin.")
+    .option("--max-bytes <bytes>", "Maximum plaintext size; V4 is streamed within this limit.")
+    .option("--json", "Emit machine-readable JSON.")
+    .action(async (input: string, options: RawOptions) => {
+      const parsed: DecryptOptions = {
+        input,
+        key: optionalString(options, "key")!,
+        output: optionalString(options, "output"),
+        overwrite: bool(options, "overwrite"),
+        passphraseStdin: bool(options, "passphraseStdin"),
+        maxBytes: maxBytes(options),
+        json: bool(options, "json"),
+      };
+      await execute(() => runDecrypt(parsed), parsed.json);
+    });
+
+  program
+    .command("inspect <input>")
+    .description("Read container metadata without decrypting or authenticating content.")
+    .option("--json", "Emit machine-readable JSON.")
+    .action(async (input: string, options: RawOptions) => {
+      const parsed: InspectOptions = { input, json: bool(options, "json") };
+      await execute(() => runInspect(parsed), parsed.json);
+    });
+
+  program
+    .command("validate <input>")
+    .description("Validate public structure; optionally authenticate using a recipient key.")
+    .option("--verify-with <path>", "Unlock this recipient key and fully decrypt into a discard sink.")
+    .option("--passphrase-stdin", "Read the account passphrase from the first line of stdin.")
+    .option("--max-bytes <bytes>", "Maximum plaintext size for authenticated validation.")
+    .option("--json", "Emit machine-readable JSON.")
+    .action(async (input: string, options: RawOptions) => {
+      const parsed: ValidateOptions = {
+        input,
+        verifyWith: optionalString(options, "verifyWith"),
+        passphraseStdin: bool(options, "passphraseStdin"),
+        maxBytes: maxBytes(options),
+        json: bool(options, "json"),
+      };
+      await execute(() => runValidate(parsed), parsed.json);
+    });
+
+  program
+    .command("migrate <input>")
+    .description("Authenticate a legacy MJKB V1–V3 file and re-encrypt it as V4.")
+    .requiredOption("--source-key <path>", "Majik Key authorized to decrypt the legacy input.")
+    .requiredOption("--target-key <path>", "Public Majik Key identity that owns the new V4 container.")
+    .option("--recipient <path>", "Additional target recipient account; repeat for multiple.", (value, previous: string[]) => [...previous, value], [])
+    .option("-o, --output <path>", "V4 output path.")
+    .option("--overwrite", "Allow replacing the output file.")
+    .option("--passphrase-stdin", "Read the source account passphrase from the first line of stdin.")
+    .option("--max-bytes <bytes>", "Maximum legacy input/plaintext size for this in-memory migration.")
+    .option("--json", "Emit machine-readable JSON.")
+    .action(async (input: string, options: RawOptions) => {
+      const parsed: MigrateOptions = {
+        input,
+        sourceKey: optionalString(options, "sourceKey")!,
+        targetKey: optionalString(options, "targetKey")!,
+        recipients: stringArray(options, "recipient"),
+        output: optionalString(options, "output"),
+        overwrite: bool(options, "overwrite"),
+        passphraseStdin: bool(options, "passphraseStdin"),
+        maxBytes: maxBytes(options),
+        json: bool(options, "json"),
+      };
+      await execute(() => runMigrate(parsed), parsed.json);
+    });
+
+  program
+    .command("algorithms")
+    .description("List the cryptographic handlers and protocol suites registered by this build.")
+    .option("--json", "Emit machine-readable JSON.")
+    .action(async (options: RawOptions) => {
+      const json = bool(options, "json");
+      await execute(() => runAlgorithms(json), json);
+    });
+
+  return program;
 }
 
 export async function runCli(argv: readonly string[] = process.argv): Promise<void> {
-  await createCli().parseAsync([...argv]);
+  try {
+    await createCli().parseAsync([...argv]);
+  } catch (error) {
+    if (error instanceof CommanderError && error.code === "commander.helpDisplayed") {
+      return;
+    }
+    if (error instanceof CommanderError) {
+      process.exitCode = error.exitCode;
+      return;
+    }
+    throw error;
+  }
 }
 
 const invokedPath = process.argv[1];
 if (invokedPath) {
   try {
     if (realpathSync(invokedPath) === fileURLToPath(import.meta.url)) {
-      runCli().catch((error: unknown) => printFailure(error));
+      runCli().catch((error: unknown) => {
+        printFailure(error);
+      });
     }
   } catch {
     // Importing this module from tests or another application must not execute it.
