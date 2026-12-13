@@ -12,9 +12,9 @@ import type {
   MajikFileV4MigrationOptions,
   MajikFileV4MigrationResult,
   MajikFileV4ReconstructionResult,
-  MajikFileJSON,
 } from "../majik-file.js";
 import type { MajikFileV4MigrationSink } from "../protocol/migration/streaming.js";
+import type { MajikFileJSON } from "../core/types.js";
 import type {
   MajikFileDecryptionIdentity,
   MajikFileEncryptionIdentity,
