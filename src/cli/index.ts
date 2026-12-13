@@ -2,13 +2,15 @@
 /**
  * Majik File command-line interface.
  *
- * The CLI is intentionally a thin adapter around the public Majik File API.
- * It must not implement cryptographic primitives or persist private key
- * material outside the caller's explicit local key files.
+ * The CLI is a thin Node.js adapter around the public Majik File protocol API.
+ * It does not implement its own cryptographic primitives.
  */
-
+import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { Command } from "commander";
+
+import { printFailure } from "../cli-core/index.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../../package.json") as { version: string };
@@ -19,6 +21,7 @@ export function createCli(): Command {
     .description("Create, inspect, validate, migrate, and decrypt Majik Key Binary containers.")
     .version(version, "-V, --version", "Print the CLI version.")
     .showHelpAfterError()
+    .showSuggestionAfterError()
     .addHelpText(
       "after",
       `
@@ -36,10 +39,12 @@ export async function runCli(argv: readonly string[] = process.argv): Promise<vo
 }
 
 const invokedPath = process.argv[1];
-if (invokedPath && createRequire(import.meta.url).resolve("./index.js") === invokedPath) {
-  runCli().catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : "Unknown CLI error";
-    process.stderr.write(`mjkb: ${message}\n`);
-    process.exitCode = 1;
-  });
+if (invokedPath) {
+  try {
+    if (realpathSync(invokedPath) === fileURLToPath(import.meta.url)) {
+      runCli().catch((error: unknown) => printFailure(error));
+    }
+  } catch {
+    // Importing this module from tests or another application must not execute it.
+  }
 }
