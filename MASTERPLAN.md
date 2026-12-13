@@ -221,7 +221,11 @@ Merged PR #11 established authenticated V4 record encryption/decryption and tran
 
 The V4 frame tracker accepts exactly one standard Zstandard frame. It rejects dictionary-coded and skippable frames, non-zero reserved/unused descriptor bits, second frames, trailing bytes, incomplete frames, and advertised windows above the configured ceiling. The default accepted window is 128 MiB and callers may set a lower `maxZstdWindowBytes`. Compression uses a frame checksum and decompression verifies it when present. Compressed input is fed to the decoder in 16 KiB slices; decoded output is checked incrementally against the exact public original-size bound and optional `maxBytes` and integer `maxExpansionRatio` limits before being staged. `maxTransformedBytes` limits authenticated compressed bytes on both writer and reader.
 
-The stream engine still accepts a caller-prepared metadata envelope and CEK. Recipient ML-KEM encapsulation/decapsulation, HKDF CEK wrapping, identity selection, and shared/per-recipient orchestration are not implemented here. It is not wired into `MajikFile.create()`, the protocol decrypt dispatcher, or any default writer path. V4 writing remains disabled until recipient orchestration, matching Rust vectors/implementation, historical fixtures, and independent cryptographic review are complete.
+PR #13 adds the TypeScript shared-mode recipient key layer in `src/protocol/v4/recipient-key-handler.ts`. It generates one fresh 32-byte CEK and 16-byte container ID, requires the owner as an explicit participant, validates account identity strings and KEM public-key sizes, rejects duplicate account and KEM fingerprints, sorts recipients by raw UTF-8 account-fingerprint bytes, and creates an independent ML-KEM encapsulation, HKDF-SHA-256 wrapping key, 12-byte random nonce, and AES-256-GCM CEK wrapper for each participant. The frozen V4 transcript helpers are used without changing their wire bytes; the wrapping-key helper now accepts the suite-selected KDF handler instead of hardcoding HKDF internally.
+
+The corresponding unwrapping path selects by the existing account fingerprint, verifies the exact account public identity string, recomputes and compares the local KEM public-key fingerprint before decapsulation, then authenticates the CEK wrapper. Identity, decapsulation, and wrapper failures collapse to one decryption error. KEM shared secrets and derived wrapping keys are best-effort wiped in `finally`; returned CEK ownership is explicit through a `destroy()` method.
+
+This remains a low-level key-management layer: it does not yet build the complete V4 CBOR payload/header, call the stream engine, or connect to `MajikFile.create()` or the V4 dispatcher. Per-recipient distribution remains a later milestone. V4 writing remains disabled until TypeScript end-to-end container integration, matching Rust vectors/implementation, historical fixtures, and independent cryptographic review are complete.
 
 ## 6. Legacy reading and migration
 
@@ -427,3 +431,5 @@ New decisions must be added here rather than silently changing earlier commitmen
 
 
 | 2026-12-13 | V4 Zstandard is a single streaming frame with a bounded advertised window and exact output-size verification | Prevents dictionary, skippable, concatenated, trailing, truncated, and oversized-window frames while preserving the manifest digest over original plaintext |
+
+| 2026-12-13 | PR #13 implements shared-mode recipient key orchestration with one random CEK and independently authenticated recipient wrappers | Full V4 container integration, public writer enablement, Rust parity, and independent review remain release gates |

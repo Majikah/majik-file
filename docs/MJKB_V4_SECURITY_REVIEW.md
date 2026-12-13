@@ -1,6 +1,6 @@
 # MJKB V4 Cryptographic Security Review Checklist
 
-**Status:** Pre-implementation review checklist  
+**Status:** Implementation review checklist; shared recipient key handling has a TypeScript implementation, while full-container, Rust parity, and independent review gates remain open  
 **Last updated:** 2026-12-13  
 **Related:** [MASTERPLAN.md](../MASTERPLAN.md), [MJKB V4 proposal](./MJKB_V4_PROPOSAL.md)
 
@@ -18,24 +18,24 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 
 ## KEM and recipient key binding
 
-- [ ] Every KEM KeyId resolves to a Majik Key registry record with KEM purpose and allowed implementation status.
-- [ ] The selected KEM public key is validated for the selected handler.
-- [ ] Account identity fingerprint and KEM public-key fingerprint are separate fields.
-- [ ] KEM fingerprint input includes a fixed domain prefix, canonical KEM KeyId, and raw public-key bytes.
-- [ ] Recipient entries bind account identity, selected KEM KeyId, KEM fingerprint, encapsulation, suite, and container ID.
+- [x] Every KEM KeyId resolves to a Majik Key registry record with KEM purpose and allowed implementation status.
+- [x] The selected KEM public key is validated for the selected handler.
+- [x] Account identity fingerprint and KEM public-key fingerprint are separate fields.
+- [x] KEM fingerprint input includes a fixed domain prefix, canonical KEM KeyId, and raw public-key bytes.
+- [x] Recipient entries bind account identity, selected KEM KeyId, KEM fingerprint, encapsulation, suite, and container ID.
 - [ ] KEM encapsulation and shared-secret buffers are not retained longer than necessary.
-- [ ] A KEM with implicit rejection cannot cause plaintext release without successful CEK unwrap and content authentication.
+- [x] A KEM with implicit rejection cannot cause plaintext release without successful CEK unwrap and content authentication.
 
 ## KDF and key wrapping
 
-- [ ] KEM shared-secret bytes are never used directly as an AES key.
-- [ ] HKDF salt and info encodings are byte-exact, versioned, and covered by test vectors.
-- [ ] Recipient wrapping keys are domain-separated from every other derived key.
-- [ ] Wrapping-key derivation binds protocol version, suite, container ID, recipient identity, KEM KeyId, KEM-key fingerprint, and encapsulation/digest.
-- [ ] Wrapped CEKs use an authenticated encryption construction.
-- [ ] Recipient wrapping AAD binds the same recipient and suite context.
-- [ ] A wrapped CEK cannot be moved to another recipient, container, suite, or KEM encapsulation.
-- [ ] CEKs, wrapping keys, and KEM shared secrets are best-effort zeroized after use.
+- [x] KEM shared-secret bytes are never used directly as an AES key.
+- [x] HKDF salt and info encodings are byte-exact, versioned, and covered by test vectors.
+- [x] Recipient wrapping keys are domain-separated from every other derived key.
+- [x] Wrapping-key derivation binds protocol version, suite, container ID, recipient identity, KEM KeyId, KEM-key fingerprint, and encapsulation/digest.
+- [x] Wrapped CEKs use an authenticated encryption construction.
+- [x] Recipient wrapping AAD binds the same recipient and suite context.
+- [x] A wrapped CEK cannot be moved to another recipient, container, suite, or KEM encapsulation.
+- [x] CEKs, wrapping keys, and KEM shared secrets are best-effort zeroized after use.
 
 ## AEAD and streaming
 
@@ -81,3 +81,9 @@ The proposed byte-level contract is recorded in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4
 - [ ] Both languages reject the same malformed/tampered inputs.
 - [ ] Every enabled production suite has documented review and known-answer tests.
 - [ ] The final design receives an independent cryptographic review before V4 is enabled for writing.
+
+### PR #13 implementation evidence and remaining boundary
+
+The shared-mode TypeScript key layer now performs recipient fingerprinting, account/KEM identity binding, HKDF derivation, and authenticated CEK wrapping with positive and tamper/identity-mismatch tests. The owner is included explicitly. The returned CEK is caller-owned and exposes an explicit destroy() operation; shared secrets and derived wrapping keys are wiped in finally blocks on a best-effort JavaScript-runtime basis.
+
+These implementation checkmarks are not an independent cryptographic audit or proof of cross-language interoperability. Full CBOR/header/stream composition, end-to-end ciphertext access by multiple recipients, matching Rust vectors, per-recipient isolation, historical compatibility fixtures, and independent review remain open.
