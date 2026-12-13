@@ -215,6 +215,12 @@ V4 metadata distinguishes:
 
 Fingerprint derivation must be domain-separated and include the algorithm identifier and raw key bytes. A per-recipient container must not reveal the rest of the distribution's recipient list.
 
+### 5.6 Current TypeScript stream implementation boundary
+
+Draft PR #11 adds an internal stream engine for the frozen V4 uncompressed profile. It encrypts and authenticates 1 MiB-or-smaller records with the registered AES-256-GCM handler, derives each record nonce and AAD from the frozen transcript helpers, and writes the deterministic-CBOR final manifest. The reader authenticates each record, verifies the final manifest, checks the observed chunk count, transformed/original sizes, SHA-256 digest, and exact EOF, and only then commits a caller-provided transactional staging sink. On failure it aborts the sink.
+
+This phase deliberately rejects `compressionApplied: true`; streaming Zstandard integration, one-frame validation, and decompression output bounds are not yet implemented. It also accepts a caller-prepared CEK and metadata envelope; recipient ML-KEM encapsulation, HKDF CEK wrapping, and identity selection are not yet orchestrated by the stream engine. It is not wired into `MajikFile.create()`, the protocol decrypt dispatcher, or any default writer path. V4 writing remains disabled until compression support, recipient orchestration, matching Rust vectors/implementation, and independent cryptographic review are complete.
+
 ## 6. Legacy reading and migration
 
 Legacy format handlers are read/decrypt handlers, not V4 writer shortcuts.
@@ -357,7 +363,7 @@ The MJKB protocol is language-neutral. TypeScript is the reference implementatio
 | 1 | Freeze V1–V3 fixtures; approve handler interfaces and V4 identifiers | In progress — handler contracts and runtime compatibility tests added; historical fixtures still outstanding |
 | 2 | Extract versioned protocol handlers without changing legacy behavior | Complete — PR #5 merged; V1/V2/V3 dispatch and regression tests pass; provenance-backed historical fixtures remain outstanding as a Phase 1 compatibility gate |
 | 3 | Implement KEM, Encryption, KDF, Hash, Compression, and suite registries | Complete — PR #6 merged at ab908e93; runtime adapters, immutable registries, and provisional suite validation are in main |
-| 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PRs #7–#9 merged; PR #10 adds the TypeScript 21-byte envelope/header codec and strict record framing/sequence validation. The authenticated stream reader/writer, Rust parity, and independent review remain outstanding |
+| 4 | Freeze MJKB V4 wire format, then implement deterministic CBOR and shared protocol | In progress — PRs #7–#10 merged. Draft PR #11 adds authenticated uncompressed chunk encryption/decryption, the deterministic-CBOR final manifest, exact EOF/digest/size checks, and transactional output staging. Streaming Zstandard, recipient KEM/CEK-wrapper orchestration, Rust parity, and independent review remain outstanding; V4 is not connected to the public facade or enabled as a writer |
 | 5 | Implement independent per-recipient encryption and distribution manifests | Planned |
 | 6 | Add migration APIs and versioned package exports | Planned |
 | 7 | Add Commander CLI and CLI-core operations | Planned |
@@ -413,6 +419,7 @@ Do not mark a task complete because code was drafted. It is complete only when t
 | 2026-12-13 | V4 public metadata carries name, MIME type, and size; content digest stays in the encrypted manifest | Enables inspection without exposing a plaintext content hash |
 | 2026-12-13 | V4 schema 1 rejects unknown map fields | Keeps the initial wire parser unambiguous and fail-closed |
 | 2026-12-13 | V4 header and record framing are implemented independently of stream cryptography | Allows byte-level validation and TypeScript/Rust conformance work without enabling a writer or exposing unauthenticated plaintext |
+| 2026-12-13 | The TypeScript V4 stream engine first supports the uncompressed profile and requires a transactional staging sink for decryption | Keeps authenticated record/manifest handling independent from compression and recipient orchestration; no public V4 writer is enabled until Zstandard, recipient wrapping, Rust parity, and review gates are complete |
 
 New decisions must be added here rather than silently changing earlier commitments.
 

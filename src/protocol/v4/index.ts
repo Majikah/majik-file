@@ -27,3 +27,25 @@ export type {
   MjkbV4RecordSequenceSummary,
   MjkbV4RecordType,
 } from "./record-framing.js";
+
+export {
+  decodeMjkbV4Manifest,
+  encodeMjkbV4Manifest,
+  MJKB_V4_MANIFEST_SCHEMA,
+  MJKB_V4_MAX_MANIFEST_PLAINTEXT_BYTES,
+} from "./manifest.js";
+export type { MjkbV4Manifest } from "./manifest.js";
+
+export {
+  decryptMjkbV4ContainerStream,
+  encryptMjkbV4ContainerStream,
+} from "./stream.js";
+export type {
+  MjkbV4ByteSource,
+  MjkbV4DecryptOptions,
+  MjkbV4DecryptionResult,
+  MjkbV4StagingSink,
+  MjkbV4StreamOptions,
+  MjkbV4StreamProgress,
+  MjkbV4StreamResult,
+} from "./stream.js";
