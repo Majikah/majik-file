@@ -200,7 +200,7 @@ describe("MJKB V4 record framing", () => {
     const encoded = encodeMjkbV4Record("data", 0n, new Uint8Array(17));
     expect(() => decodeMjkbV4Record(encoded.slice(0, 12))).toThrow(/truncated record header/);
     expect(() => decodeMjkbV4Record(encoded.slice(0, 20))).toThrow(/truncated record ciphertext/);
-    expect(() => decodeMjkbV4Record(new Uint8Array([...encoded, 0])).toThrow(/trailing bytes/);
+    expect(() => decodeMjkbV4Record(new Uint8Array([...encoded, 0]))).toThrow(/trailing bytes/);
   });
 
   it("allows an empty file with a zero-chunk manifest at counter zero", () => {
