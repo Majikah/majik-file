@@ -53,13 +53,6 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Emit deterministic complete-container fixture (temporary)
-        if: matrix.node-version == 24
-        run: |
-          echo "MJKB_V4_COMPLETE_CONTAINER_BEGIN"
-          node scripts/generate-mjkb-v4-complete-container-fixture.mjs
-          echo "MJKB_V4_COMPLETE_CONTAINER_END"
-
       - name: Verify CLI executable
         run: |
           test -f dist/cli/index.js

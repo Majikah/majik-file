@@ -299,24 +299,24 @@ The reader MUST enforce protocol limits and caller-configured lower limits for i
 - Duplicate recipient identities or KEM public-key fingerprints are invalid.
 - The owner is an explicit recipient, not an implicit decryptor.
 
-## 11. TypeScript/Rust conformance vectors
+## 11. TypeScript/Rust conformance vectors and release gates
 
-The TypeScript repository publishes fixture version 2 at `test/fixtures/mjkb-v4/conformance-vectors.json`. This is the canonical, implementation-independent byte corpus for the initial V4 suite. Both implementations MUST consume the exact same fixture bytes; Rust vendors the file unchanged and tests it directly.
+The TypeScript repository publishes fixture version 3 at `test/fixtures/mjkb-v4/conformance-vectors.json`. This is the canonical implementation-independent corpus. Rust MUST vendor the exact same file at `tests/fixtures/mjkb-v4/conformance-vectors.json`; the files MUST remain byte-identical. Both suites consume the fixture directly and MUST NOT duplicate expected bytes in implementation-specific constants.
 
-The shared corpus includes executable checks for:
+The shared corpus has executable coverage for:
 
-1. Schema-1 CBOR bytes (null metadata, multiple recipients, and unsigned integer/size boundaries).
-2. KEM public-key fingerprint preimage and digest, HKDF recipient wrapping, wrapper AAD, and AES-256-GCM known-answer output.
-3. Metadata digest, chunk/manifest AAD, and nonce derivation.
-4. Fixed-header parsing and malformed magic, version, length, and truncated-header inputs.
-5. Metadata payload-length mismatch rejection.
-6. Record header parsing, including unknown types, counter exhaustion/reserved counter, ciphertext lower/upper bounds, truncated headers, truncated records, and trailing bytes.
-7. Record sequence rejection for counter gaps, short non-final chunks, incorrect manifest counters, duplicate manifests, and records after the final manifest.
-8. Authenticated stream decryption, tampered ciphertext rejection, transactional staging abort, missing manifests, and trailing stream bytes.
+1. Schema-1 deterministic-CBOR payload bytes, null metadata, multiple recipients, and unsigned 64-bit boundaries.
+2. KEM public-key fingerprinting, HKDF salt/info/output, recipient wrapper AAD, and AES-256-GCM known-answer encryption/decryption.
+3. Metadata digest, chunk/manifest AAD, nonce schedule, and record framing.
+4. Positive fixed-header and data/manifest record-header vectors.
+5. Malformed CBOR, fixed headers, payload lengths, record headers/frames, and invalid record sequences.
+6. A complete authenticated shared-mode MJKB V4 container with a valid ML-KEM-768 test keypair, actual recipient encapsulation, authenticated CEK wrapper, deterministic metadata, data record, and encrypted final manifest.
+7. Full-container decryption using the shared key seed, plus wrapper, data-record, and manifest tampering, a mismatched local KEM keypair, and trailing-byte rejection. Every failed decryption MUST abort staged plaintext and leave no bytes published.
 
-TypeScript MUST encode bytes Rust decodes, and Rust MUST encode bytes TypeScript decodes. Both MUST reject the same malformed and unauthentic inputs. The shared suite's coverage demonstrates parity for these declared cases; it is not a substitute for fuzzing or exhaustive state-space validation. Passing only generated CLI round trips is not proof of full conformance.
+The complete-container fixture is generated from fixed test-only ML-KEM-768 key-generation and encapsulation inputs using the pinned `@noble/post-quantum` implementation. Its key seed, encapsulation message, CEK, nonces, encapsulation, wrapper, and entire container are public test values. They MUST NEVER be reused for actual files, user accounts, or production operations. The fixture is deliberately deterministic so TypeScript and Rust can consume the same complete container byte-for-byte; it is not a source of production randomness or a security example.
 
-The corpus contains fixed test-only secrets and synthetic patterned ML-KEM public-key/encapsulation bytes. Those synthetic values are not valid ML-KEM material and are not provenance-backed historical files. Historical V1/V2/V3 fixtures and independent cryptographic review remain separate release gates.
+The older transcript-only and authenticated-stream vectors still use synthetic patterned ML-KEM bytes to isolate serialization and stream behavior without decapsulation. Fixture version 3 adds one complete valid test-only ML-KEM container but does not exhaustively validate all possible inputs or implementations. Keep CLI cross-decryption, provenance-backed historical V1/V2/V3 artifacts, broader fuzzing, and independent cryptographic review as separate release gates. Passing shared fixtures and interoperability tests is evidence for the exercised paths, not proof of complete specification conformance or an independent cryptographic audit.
+
 
 ## 12. Versioning
 

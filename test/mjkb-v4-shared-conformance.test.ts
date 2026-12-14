@@ -124,6 +124,10 @@ function createStaging() {
 }
 
 describe("shared MJKB V4 conformance corpus", () => {
+  it("consumes fixture version 3", () => {
+    expect(vectors.fixtureVersion).toBe(3);
+  });
+
   it("matches deterministic CBOR primitive and unsigned integer boundary vectors", () => {
     const minimal = encodeDeterministicCbor(
       new Map<number, unknown>([[0, 1], [1, new Uint8Array([1, 2])]]) as never,
