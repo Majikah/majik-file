@@ -114,7 +114,9 @@ The `@majikah/majik-file/utils` subpath provides MajikKey-to-identity conversion
 
 ## Implementation status
 
-The TypeScript facade writes V4 by default and reads V1–V4. Rust V4 interoperability and independent cryptographic review have not been completed; this repository does not claim cross-language conformance or an external security audit. See the [security review](./docs/SECURITY_REVIEW.md) for remaining gates.
+The TypeScript facade writes V4 by default and reads V1–V4. The companion Rust SDK now has tested V4 interoperability for shared and per-recipient containers in both directions, including raw and compressed inputs; both repositories consume the same fixture-v3 bytes. See the Rust [capability matrix](https://github.com/Majikah/majik-file-rust/blob/master/docs/RUST_TYPESCRIPT_CAPABILITY_MATRIX.md) for exact coverage and the [V4 release checklist](./docs/MJKB_V4_RELEASE_CHECKLIST.md) for remaining gates.
+
+Cross-language agreement and green CI do not constitute an independent cryptographic audit. Stable V4 release readiness remains blocked on the independent review and other open gates documented in the [security review](./docs/SECURITY_REVIEW.md) and [V4 release checklist](./docs/MJKB_V4_RELEASE_CHECKLIST.md).
 
 ## Contributing
 
