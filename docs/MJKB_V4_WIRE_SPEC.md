@@ -301,22 +301,22 @@ The reader MUST enforce protocol limits and caller-configured lower limits for i
 
 ## 11. TypeScript/Rust conformance vectors
 
-The TypeScript repository publishes fixture version 1 at `test/fixtures/mjkb-v4/conformance-vectors.json`. This is the canonical, implementation-independent byte corpus for the initial V4 suite. Its TypeScript conformance test consumes the same fixture file. The Rust follow-up MUST consume these exact bytes rather than independently regenerating expected outputs.
+The TypeScript repository publishes fixture version 2 at `test/fixtures/mjkb-v4/conformance-vectors.json`. This is the canonical, implementation-independent byte corpus for the initial V4 suite. Both implementations MUST consume the exact same fixture bytes; Rust vendors the file unchanged and tests it directly.
 
 The shared corpus includes executable checks for:
 
-1. Schema-1 CBOR bytes (null metadata, one/multiple recipients, and unsigned integer/size boundaries).
-2. KEM public-key fingerprint preimage and digest.
-3. HKDF salt, info, PRK, and wrapping-key output.
-4. Wrapper AAD and AES-256-GCM known-answer output.
-5. Metadata digest, chunk AAD, and manifest AAD.
-6. Nonce derivation for counters 0, 1, and maximum supported counter.
-7. Record framing and encrypted final manifest.
-8. Negative cases: duplicate/out-of-order map keys, non-shortest integers, indefinite CBOR, invalid lengths, wrong-recipient AAD, tampered wrapper/chunk, counter gaps, truncation, missing manifest, and trailing bytes.
+1. Schema-1 CBOR bytes (null metadata, multiple recipients, and unsigned integer/size boundaries).
+2. KEM public-key fingerprint preimage and digest, HKDF recipient wrapping, wrapper AAD, and AES-256-GCM known-answer output.
+3. Metadata digest, chunk/manifest AAD, and nonce derivation.
+4. Fixed-header parsing and malformed magic, version, length, and truncated-header inputs.
+5. Metadata payload-length mismatch rejection.
+6. Record header parsing, including unknown types, counter exhaustion/reserved counter, ciphertext lower/upper bounds, truncated headers, truncated records, and trailing bytes.
+7. Record sequence rejection for counter gaps, short non-final chunks, incorrect manifest counters, duplicate manifests, and records after the final manifest.
+8. Authenticated stream decryption, tampered ciphertext rejection, transactional staging abort, missing manifests, and trailing stream bytes.
 
-TypeScript MUST encode bytes Rust decodes, and Rust MUST encode bytes TypeScript decodes. Both MUST reject the same malformed and unauthentic inputs. Passing only generated CLI round trips is not proof of full conformance.
+TypeScript MUST encode bytes Rust decodes, and Rust MUST encode bytes TypeScript decodes. Both MUST reject the same malformed and unauthentic inputs. The shared suite's coverage demonstrates parity for these declared cases; it is not a substitute for fuzzing or exhaustive state-space validation. Passing only generated CLI round trips is not proof of full conformance.
 
-The corpus contains fixed test-only secrets and synthetic patterned ML-KEM public-key/encapsulation bytes. Those synthetic values are not valid ML-KEM material and are not provenance-backed historical files. Historical V1/V2/V3 fixtures remain a separate compatibility/release gate.
+The corpus contains fixed test-only secrets and synthetic patterned ML-KEM public-key/encapsulation bytes. Those synthetic values are not valid ML-KEM material and are not provenance-backed historical files. Historical V1/V2/V3 fixtures and independent cryptographic review remain separate release gates.
 
 ## 12. Versioning
 
