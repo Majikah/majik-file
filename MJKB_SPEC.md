@@ -989,7 +989,7 @@ The format byte is authoritative. Once a parser selects a version, malformed pay
 
 ### 15.7 Cryptographic Review and Interoperability
 
-A wire specification and implementation test suite do not, by themselves, constitute an independent cryptographic audit. V4 interoperability between language implementations must be demonstrated through shared positive and negative conformance vectors. Do not claim cross-language conformance until both implementations pass those vectors.
+A wire specification and implementation test suite do not, by themselves, constitute an independent cryptographic audit. The TypeScript repository publishes the versioned shared corpus at `test/fixtures/mjkb-v4/conformance-vectors.json`; the TypeScript conformance suite consumes those exact bytes. The Rust implementation now provides V4 readers, writers, a version-aware facade, and a native CLI, while consumption of this shared corpus and malformed-input parity remain separate gates. Do not claim byte-for-byte cross-language conformance until both implementations pass the same positive and negative vectors.
 
 ---
 
@@ -1061,9 +1061,9 @@ The TypeScript SDK writes V4 by default and reads all four protocol versions. Th
 
 ### 18.2 Rust and Cross-Language Status
 
-The V4 wire specification defines the contract for other implementations, but the current Majik File repository does not claim completed Rust V4 byte-for-byte interoperability. Rust V4 parity, shared TypeScript/Rust positive and negative conformance vectors, provenance-backed historical binary fixtures, and independent cryptographic review remain separate validation gates.
+The companion `Majikah/majik-file-rust` repository now implements V4 deterministic CBOR, recipient wrapping, authenticated streaming, shared/per-recipient containers, a version-aware public facade, and a native CLI. CI exercises generated TypeScript/Rust CLI cross-decryption. The TypeScript repository publishes the shared fixture corpus at `test/fixtures/mjkb-v4/conformance-vectors.json`; Rust consumption of those exact bytes and matching malformed-input behavior remain validation gates. Provenance-backed historical V1/V2/V3 fixtures and independent cryptographic review also remain outstanding.
 
-An implementation MUST NOT advertise cross-language conformance solely because it follows this document. It must pass shared encoding, decoding, cryptographic transcript, and malformed-input vectors in both directions.
+An implementation MUST NOT advertise byte-for-byte cross-language conformance solely because it follows this document or passes generated-container round trips. It must pass shared encoding, decoding, cryptographic transcript, and malformed-input vectors in both directions.
 
 ---
 

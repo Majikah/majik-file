@@ -301,24 +301,28 @@ The reader MUST enforce protocol limits and caller-configured lower limits for i
 
 ## 11. TypeScript/Rust conformance vectors
 
-Before V4 writing is enabled, the repositories MUST contain executable, shared vectors for:
+The TypeScript repository publishes fixture version 1 at `test/fixtures/mjkb-v4/conformance-vectors.json`. This is the canonical, implementation-independent byte corpus for the initial V4 suite. Its TypeScript conformance test consumes the same fixture file. The Rust follow-up MUST consume these exact bytes rather than independently regenerating expected outputs.
 
-1. Schema-1 CBOR bytes (null metadata, one/multiple recipients, integer and size boundaries).
+The shared corpus includes executable checks for:
+
+1. Schema-1 CBOR bytes (null metadata, one/multiple recipients, and unsigned integer/size boundaries).
 2. KEM public-key fingerprint preimage and digest.
 3. HKDF salt, info, PRK, and wrapping-key output.
 4. Wrapper AAD and AES-256-GCM known-answer output.
 5. Metadata digest, chunk AAD, and manifest AAD.
 6. Nonce derivation for counters 0, 1, and maximum supported counter.
 7. Record framing and encrypted final manifest.
-8. Negative cases: duplicate map keys, non-deterministic CBOR, invalid lengths, wrong recipient, tampered wrapper/chunk, counter gaps, truncation, missing manifest, and trailing bytes.
+8. Negative cases: duplicate/out-of-order map keys, non-shortest integers, indefinite CBOR, invalid lengths, wrong-recipient AAD, tampered wrapper/chunk, counter gaps, truncation, missing manifest, and trailing bytes.
 
-TypeScript MUST encode bytes Rust decodes, and Rust MUST encode bytes TypeScript decodes. Both MUST reject the same malformed and unauthentic inputs. This specification alone is not proof of conformance.
+TypeScript MUST encode bytes Rust decodes, and Rust MUST encode bytes TypeScript decodes. Both MUST reject the same malformed and unauthentic inputs. Passing only generated CLI round trips is not proof of full conformance.
+
+The corpus contains fixed test-only secrets and synthetic patterned ML-KEM public-key/encapsulation bytes. Those synthetic values are not valid ML-KEM material and are not provenance-backed historical files. Historical V1/V2/V3 fixtures remain a separate compatibility/release gate.
 
 ## 12. Versioning
 
 Format byte `0x04`, payload schema 1, and the suite/stream identifiers above are immutable once accepted. Changes to record layout, nonce schedule, AAD transcript, manifest schema, deterministic CBOR profile, or key schedule MUST NOT silently reuse these identifiers. Wire-incompatible changes require a new MJKB format version. A separately versioned suite/stream profile is allowed only when the container framing and schema remain compatible and readers can unambiguously dispatch it.
 
-The TypeScript V4 writer, reader, and executable test vectors are implemented. Rust V4 parity, shared cross-language conformance vectors, provenance-backed historical fixtures, and independent cryptographic review remain outstanding release gates. Do not describe the two language implementations as interoperable until both directions and malformed-input parity are exercised against shared fixtures.
+The TypeScript SDK writes V4 by default. The Rust SDK now implements V4 readers and writers through an explicit facade and native CLI, and CI exercises generated bidirectional CLI cross-decryption. The TypeScript repository now publishes and tests the shared byte corpus at `test/fixtures/mjkb-v4/conformance-vectors.json`; Rust consumption and malformed-input parity remain outstanding until the Rust follow-up passes that exact fixture. Provenance-backed historical fixtures and independent cryptographic review are separate release gates. Do not claim full cross-language conformance until both implementations pass the shared positive and negative vectors.
 
 
 ## 13. Receiver-side resource policy and counter exhaustion
