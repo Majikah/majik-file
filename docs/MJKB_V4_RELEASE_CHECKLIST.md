@@ -7,9 +7,9 @@
 - Package version in package.json: **2.0.0**.
 - New TypeScript facade writes MJKB V4 by default; readers support V1–V4.
 - Supported Node engine: **>=22.12.0**; CI matrix: Node 22 and Node 24.
-- The TypeScript package has no Rust/WASM build dependency. Rust V4 CBOR, container, recipient wrapping, and cross-language round trips are not implemented.
+- The TypeScript package has no Rust/WASM build dependency. The companion `Majikah/majik-file-rust` repository now implements V4 deterministic CBOR, recipient wrapping, authenticated streaming, shared/per-recipient containers, the version-aware public facade, and a native CLI. CI exercises generated TypeScript/Rust CLI cross-decryption; shared deterministic vectors and malformed-input parity remain release gates.
 - No browser-specific build or browser runtime test matrix is currently defined.
-- The repository's compatibility tests are generated protocol vectors; there are no provenance-backed historical MJKB binary artifacts from released client builds in the fixture corpus.
+- The shared V4 conformance corpus is generated test material, not a historical artifact. There are still no provenance-backed V1/V2/V3 binary fixtures from released client builds in the fixture corpus.
 
 Do not bump the package version, create a v* tag, publish to npm, or announce stable V4 release readiness until the applicable gates below are closed and reviewed.
 
@@ -28,6 +28,15 @@ Do not bump the package version, create a v* tag, publish to npm, or announce st
 
 These are in-repository implementation/automation checks only. JavaScript zeroization remains best-effort; runtime copies and garbage-collected memory cannot be guaranteed erased.
 
+## Shared conformance corpus
+
+- [x] Publish fixture version 1 at `test/fixtures/mjkb-v4/conformance-vectors.json` as the canonical TypeScript/Rust byte corpus.
+- [x] Add TypeScript checks for CBOR payloads and integer boundaries, KEM fingerprint preimage, HKDF extract/expand, wrapper AAD and AES-GCM, metadata/chunk/manifest transcripts, nonce schedule, record framing, and authenticated stream decryption.
+- [ ] Make the Rust repository consume these exact fixture bytes; do not regenerate expected values independently in Rust.
+- [ ] Run both implementations against the same positive vectors and malformed/tampered inputs, including matching rejection behavior.
+
+The fixture corpus uses fixed test-only secrets and synthetic KEM public-key/encapsulation byte patterns. Those patterns are not valid ML-KEM material and are not provenance-backed historical files.
+
 ## Blocking release gates
 
 ### Independent cryptographic review
@@ -45,9 +54,9 @@ These are in-repository implementation/automation checks only. JavaScript zeroiz
 
 ### Cross-language and platform interoperability
 
-- [ ] Implement the Rust V4 deterministic-CBOR parser/encoder, transcript/KDF/AEAD path, recipient unwrap, record/manifest reader/writer, and matching resource limits—or explicitly remove Rust V4 compatibility from the release scope.
-- [ ] Run byte-identical TypeScript/Rust vectors for metadata, HKDF info/salt, wrapper AAD, chunk/manifest AAD, nonce schedule, and encrypted containers.
-- [ ] Run TS-to-Rust and Rust-to-TS shared and per-recipient round trips plus matching malformed/tampered rejection tests.
+- [x] Implement the Rust V4 deterministic-CBOR parser/encoder, transcript/KDF/AEAD path, recipient unwrap, authenticated record/manifest reader/writer, shared/per-recipient containers, public facade, and native CLI.
+- [ ] Run byte-identical TypeScript/Rust vectors from the shared corpus at `test/fixtures/mjkb-v4/conformance-vectors.json`.
+- [ ] Run TS-to-Rust and Rust-to-TS shared and per-recipient vectors plus matching malformed/tampered rejection tests.
 - [ ] Add browser bundler/runtime checks only when a browser package entrypoint and supported browser matrix are defined. The Node ESM import smoke test is not a browser compatibility test.
 
 ### Downstream integration
@@ -72,7 +81,7 @@ The CI matrix currently runs Node 22 and Node 24. Package build, test, and publi
 ## Version and publication procedure
 
 1. Close the independent-review, resource-policy, downstream-integration, and required interoperability gates.
-2. Decide the release version from the actual public API/protocol compatibility review. The current package remains **1.0.0**; a major release candidate such as **2.0.0** must not be inferred solely from the MJKB V4 wire number.
+2. Decide any future release version from the actual public API/protocol compatibility review. The package version at this checklist baseline is **2.0.0**; a protocol format number must not be used as a shortcut for package semantic versioning.
 3. Update package.json and the lockfile together; review changelog, migration notes, API reference, security notes, and package contents.
 4. Run release:check and the full Node 22/24 CI matrix on the exact release commit.
 5. Create an annotated/signable tag named exactly v<package.json version>. The publish workflow rejects a tag that does not exactly match the package version.
