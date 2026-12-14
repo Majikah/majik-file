@@ -35,6 +35,8 @@ npx mjkb inspect ./report.pdf.mjkb
 
 The CLI accepts encrypted Majik Key JSON and native `.mjkkey` account files. It supports streaming V4 operations and V1–V3 compatibility reads. See the [CLI guide](./CLI_README.md) for commands, passphrase handling, limits, and security behavior.
 
+[![Full CLI guide](https://img.shields.io/badge/Read_the_Full_CLI_Guide-EA7F05?style=for-the-badge)](./CLI_README.md)
+
 ## Quick start
 
 The application supplies public identity material from its trusted key-management layer. The owner is an explicit recipient.
