@@ -7,7 +7,7 @@
 - Package version in package.json: **2.0.0**.
 - New TypeScript facade writes MJKB V4 by default; readers support V1–V4.
 - Supported Node engine: **>=22.12.0**; CI matrix: Node 22 and Node 24.
-- The TypeScript package has no Rust/WASM build dependency. The companion `Majikah/majik-file-rust` repository now implements V4 deterministic CBOR, recipient wrapping, authenticated streaming, shared/per-recipient containers, the version-aware public facade, and a native CLI. CI exercises generated TypeScript/Rust CLI cross-decryption; shared deterministic vectors and malformed-input parity remain release gates.
+- The TypeScript package has no Rust/WASM build dependency. The companion `Majikah/majik-file-rust` repository implements V4 deterministic CBOR, recipient wrapping, authenticated streaming, shared/per-recipient containers, the version-aware public facade, native CLI migration, and Tauri path-based streaming. Its CI runs real-account TypeScript↔Rust shared and per-recipient CLI cross-decryption in both directions, with raw and compressed inputs. Both repositories consume the same fixture-v3 bytes (Git blob SHA `a16987ea3e4683822dae0d5b24f6cc6606d6e2c2`). This establishes the tested interoperability cases described in the Rust [capability matrix](https://github.com/Majikah/majik-file-rust/blob/master/docs/RUST_TYPESCRIPT_CAPABILITY_MATRIX.md); it does not establish an independent cryptographic audit or browser/runtime compatibility.
 - No browser-specific build or browser runtime test matrix is currently defined.
 - The shared V4 conformance corpus is generated test material, not a historical artifact. There are still no provenance-backed V1/V2/V3 binary fixtures from released client builds in the fixture corpus.
 
@@ -30,12 +30,14 @@ These are in-repository implementation/automation checks only. JavaScript zeroiz
 
 ## Shared conformance corpus
 
-- [x] Publish fixture version 2 at `test/fixtures/mjkb-v4/conformance-vectors.json` as the canonical TypeScript/Rust byte corpus.
+- [x] Publish fixture version 3 at `test/fixtures/mjkb-v4/conformance-vectors.json` as the canonical TypeScript/Rust byte corpus; fixture v3 adds a complete authenticated shared container using deterministic test-only ML-KEM material.
 - [x] Add TypeScript checks for CBOR payloads and integer boundaries, KEM fingerprint preimage, HKDF extract/expand, wrapper AAD and AES-GCM, metadata/chunk/manifest transcripts, nonce schedule, malformed fixed headers, payload-length mismatches, record bounds/frames/sequences, and authenticated stream decryption.
-- [ ] Make the Rust repository consume these exact fixture bytes; do not regenerate expected values independently in Rust.
-- [ ] Run both implementations against the same positive vectors and malformed/tampered inputs, including matching rejection behavior.
+- [x] The Rust repository consumes these exact fixture bytes; both repositories report the same Git blob SHA `a16987ea3e4683822dae0d5b24f6cc6606d6e2c2`.
+- [x] Both implementations run shared deterministic CBOR/transcript/stream vectors and decrypt the same complete TypeScript-generated shared container.
+- [x] Both implementations reject complete-container wrapper/data/manifest/trailing-byte tampering and a mismatched recipient key without committing staged plaintext.
+- [x] Rust CI exercises TypeScript↔Rust V4 shared and per-recipient CLI cross-decryption in both directions using real generated Majik Key accounts, with raw and compressed content.
 
-The fixture corpus uses fixed test-only secrets and synthetic KEM public-key/encapsulation byte patterns. Those patterns are not valid ML-KEM material and are not provenance-backed historical files.
+The fixture corpus uses fixed test-only secrets and synthetic KEM public-key/encapsulation byte patterns for deterministic primitive vectors; those patterns are not valid ML-KEM material. The separate complete-container vector uses a deterministic, valid test-only ML-KEM keypair. Neither fixture source is a provenance-backed historical V1/V2/V3 artifact and no embedded test material may be reused in production.
 
 ## Blocking release gates
 
@@ -55,8 +57,9 @@ The fixture corpus uses fixed test-only secrets and synthetic KEM public-key/enc
 ### Cross-language and platform interoperability
 
 - [x] Implement the Rust V4 deterministic-CBOR parser/encoder, transcript/KDF/AEAD path, recipient unwrap, authenticated record/manifest reader/writer, shared/per-recipient containers, public facade, and native CLI.
-- [ ] Run byte-identical TypeScript/Rust vectors from the shared corpus at `test/fixtures/mjkb-v4/conformance-vectors.json`.
-- [ ] Run TS-to-Rust and Rust-to-TS shared and per-recipient vectors plus matching malformed/tampered rejection tests.
+- [x] Run byte-identical TypeScript/Rust vectors from the shared corpus at `test/fixtures/mjkb-v4/conformance-vectors.json`.
+- [x] Run TS-to-Rust and Rust-to-TS shared and per-recipient interoperability using the public CLIs, with raw and compressed inputs.
+- [x] Verify complete-container malformed/tampered rejection and no-commit behavior independently in both implementations.
 - [ ] Add browser bundler/runtime checks only when a browser package entrypoint and supported browser matrix are defined. The Node ESM import smoke test is not a browser compatibility test.
 
 ### Downstream integration
