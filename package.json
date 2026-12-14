@@ -63,7 +63,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "benchmark:v4": "node scripts/benchmark-v4.mjs",
-    "release:check": "npm run build && npx tsc --noEmit && npx vitest run && npm pack --dry-run"
+    "release:check": "npm run build && npx tsc --noEmit && npx vitest run && npm pack --dry-run",
+    "fixture:mjkb-v4:complete-container": "node scripts/generate-mjkb-v4-complete-container-fixture.mjs"
   },
   "dependencies": {
     "@majikah/majik-key": "^1.4.0",

@@ -4,17 +4,21 @@ This directory contains the versioned, implementation-independent byte corpus us
 
 ## Source of truth
 
-- `conformance-vectors.json` is fixture version 2.
-- The JSON describes deterministic payload inputs, synthetic test-only byte patterns, byte-level transcript outputs, and an authenticated stream fixture.
-- The encoded CBOR payload commitments include exact byte length, SHA-256 digest, prefix, and suffix. Each implementation reconstructs the encoded bytes from the declared fields and verifies those commitments.
-- Rust tests must consume this file unchanged. Do not copy expected values into Rust-only fixture files or regenerate expected outputs independently.
+- `conformance-vectors.json` is fixture version **3**.
+- The TypeScript repository is canonical; Rust MUST vendor this exact JSON file without editing it.
+- The Rust integration suite MUST consume the vendored copy directly. Verify both repositories have the same Git blob SHA after each fixture update.
+- Run `npm run build` followed by `npm run fixture:mjkb-v4:complete-container` to regenerate the deterministic complete-container object printed to stdout.
 
 ## Coverage
 
-The corpus covers the schema-1 deterministic-CBOR profile, unsigned 64-bit boundaries, null metadata, multiple recipients, KEM public-key fingerprint derivation, HKDF recipient wrapping, wrapper AAD and AES-256-GCM, metadata digest, chunk and manifest AAD, nonce counters, encrypted record framing, and a final authenticated manifest. Negative byte strings also cover malformed fixed headers, declared-payload length mismatches, invalid record types and counter/length bounds, truncated/trailing record frames, counter gaps, short non-final chunks, and invalid manifest ordering.
+The corpus covers deterministic-CBOR payload commitments, unsigned 64-bit boundaries, KEM public-key fingerprinting, HKDF recipient wrapping, wrapper AAD and AES-256-GCM known answers, metadata/chunk/manifest transcripts, nonce derivation, record framing, and selected malformed-input vectors.
 
-## Test-only material
+Fixture version 3 adds `completeContainer`: a full 1,635-byte shared-mode MJKB V4 container containing a valid test-only ML-KEM-768 recipient, deterministic CBOR metadata, an authenticated data record, and the encrypted final manifest. Both implementations derive the same ML-KEM keypair from the included seed, decrypt the exact container bytes, and test wrapper/data/manifest tampering plus trailing-byte rejection with transactional staging abort.
 
-KEM public-key and encapsulation arrays are deterministic synthetic byte patterns. They are not valid ML-KEM public keys or encapsulations and must never be used for cryptographic operations outside these serialization/transcript tests. Fixed CEKs, shared secrets, and wrapper keys are also test-only. The authenticated stream vector bypasses KEM decapsulation so the stream layer can be checked independently.
+The `offsets` in the full-container vector identify the wrapper ciphertext, data ciphertext, and manifest ciphertext within the complete container. Tests mutate those exact bytes rather than reconstructing a different malformed input.
 
-These are generated conformance vectors, not provenance-backed historical MJKB files from released builds. Historical V1/V2/V3 compatibility artifacts remain a separate release gate.
+## Test-only material and limitations
+
+Every value inside `completeContainer` is public deterministic test material. This includes its ML-KEM key-generation seed, encapsulation message, CEK, wrapper nonce, stream nonce base, encapsulation, wrapper, and entire container. It is intentionally a publicly known keypair and MUST NEVER be reused for real files, accounts, or production operations. It is not a security fixture, a secret-key storage example, or a provenance-backed historical MJKB file.
+
+The older transcript and authenticated-stream vectors still include synthetic patterned KEM inputs for isolated serialization/transcript testing. Historical V1/V2/V3 artifacts, fuzzing beyond the shared vectors, and independent cryptographic review remain separate release gates.
