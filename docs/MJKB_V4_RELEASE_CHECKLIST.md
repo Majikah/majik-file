@@ -30,8 +30,8 @@ These are in-repository implementation/automation checks only. JavaScript zeroiz
 
 ## Shared conformance corpus
 
-- [x] Publish fixture version 1 at `test/fixtures/mjkb-v4/conformance-vectors.json` as the canonical TypeScript/Rust byte corpus.
-- [x] Add TypeScript checks for CBOR payloads and integer boundaries, KEM fingerprint preimage, HKDF extract/expand, wrapper AAD and AES-GCM, metadata/chunk/manifest transcripts, nonce schedule, record framing, and authenticated stream decryption.
+- [x] Publish fixture version 2 at `test/fixtures/mjkb-v4/conformance-vectors.json` as the canonical TypeScript/Rust byte corpus.
+- [x] Add TypeScript checks for CBOR payloads and integer boundaries, KEM fingerprint preimage, HKDF extract/expand, wrapper AAD and AES-GCM, metadata/chunk/manifest transcripts, nonce schedule, malformed fixed headers, payload-length mismatches, record bounds/frames/sequences, and authenticated stream decryption.
 - [ ] Make the Rust repository consume these exact fixture bytes; do not regenerate expected values independently in Rust.
 - [ ] Run both implementations against the same positive vectors and malformed/tampered inputs, including matching rejection behavior.
 

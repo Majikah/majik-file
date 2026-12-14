@@ -25,6 +25,15 @@ import {
   decryptMjkbV4ContainerStream,
   type MjkbV4StagingSink,
 } from "../src/protocol/v4/stream.js";
+import {
+  parseMjkbV4Header,
+  parseMjkbV4Metadata,
+} from "../src/protocol/v4/header.js";
+import {
+  decodeMjkbV4Record,
+  MjkbV4RecordSequenceValidator,
+  parseMjkbV4RecordHeader,
+} from "../src/protocol/v4/record-framing.js";
 
 const vectors = JSON.parse(
   readFileSync(new URL("./fixtures/mjkb-v4/conformance-vectors.json", import.meta.url), "utf8"),
@@ -264,4 +273,102 @@ describe("shared MJKB V4 conformance corpus", () => {
       )).toThrow();
     }
   });
+  it("parses shared fixed-header and record-framing positive vectors", () => {
+    const header = parseMjkbV4Header(
+      fromHex(vectors.transcripts.metadataDigest.headerHex),
+    );
+    expect(header.formatVersion).toBe(vectors.constants.formatVersion);
+    expect(header.payloadLength).toBe(
+      vectors.cbor.singleRecipientNullMetadata.encodedLength,
+    );
+
+    const payload = encodeMjkbV4Payload(
+      makePayload(vectors.cbor.singleRecipientNullMetadata),
+    );
+    const parsed = parseMjkbV4Metadata(
+      fromHex(vectors.transcripts.metadataDigest.headerHex),
+      payload,
+    );
+    expect(parsed.payload).toEqual(makePayload(vectors.cbor.singleRecipientNullMetadata));
+
+    const stream = vectors.authenticatedStream;
+    expect(parseMjkbV4RecordHeader(fromHex(stream.dataRecordHeaderHex)).type).toBe("data");
+    expect(parseMjkbV4RecordHeader(fromHex(stream.manifestRecordHeaderHex)).type)
+      .toBe("manifest");
+  });
+
+  it("rejects shared malformed fixed headers and metadata length mismatches", () => {
+    const invalid = vectors.negativeInputs.fixedHeaders;
+    for (const key of [
+      "invalidMagicHex",
+      "unsupportedVersionHex",
+      "zeroPayloadLengthHex",
+      "oversizedPayloadLengthHex",
+      "truncatedFixedHeaderHex",
+    ] as const) {
+      expect(() => parseMjkbV4Header(fromHex(invalid[key]))).toThrow();
+    }
+
+    const payload = encodeMjkbV4Payload(
+      makePayload(vectors.cbor.singleRecipientNullMetadata),
+    );
+    for (const key of ["payloadLengthTooShortHex", "payloadLengthTooLongHex"] as const) {
+      expect(() => parseMjkbV4Metadata(fromHex(invalid[key]), payload)).toThrow();
+    }
+  });
+
+  it("rejects shared malformed record headers and record frames", () => {
+    const headers = vectors.negativeInputs.recordHeaders;
+    for (const key of [
+      "unknownRecordTypeHex",
+      "counterAboveMaximumHex",
+      "reservedDataCounterHex",
+      "undersizedDataCiphertextHex",
+      "oversizedDataCiphertextHex",
+      "oversizedManifestCiphertextHex",
+      "truncatedRecordHeaderHex",
+    ] as const) {
+      expect(() => parseMjkbV4RecordHeader(fromHex(headers[key]))).toThrow();
+    }
+
+    const records = vectors.negativeInputs.records;
+    expect(() =>
+      decodeMjkbV4Record(fromHex(records.truncatedCiphertextRecordHex)),
+    ).toThrow();
+    expect(() =>
+      decodeMjkbV4Record(fromHex(records.trailingByteRecordHex)),
+    ).toThrow();
+  });
+
+  it("rejects shared invalid record sequences", () => {
+    const negative = vectors.negativeInputs;
+    const gap = new MjkbV4RecordSequenceValidator();
+    expect(() => gap.accept(parseMjkbV4RecordHeader(
+      fromHex(negative.dataRecordCounterGapHeaderHex),
+    ))).toThrow();
+
+    const shortNonFinal = new MjkbV4RecordSequenceValidator();
+    const [shortFirst, shortSecond] = negative.recordSequences.shortNonFinalDataHeadersHex;
+    shortNonFinal.accept(parseMjkbV4RecordHeader(fromHex(shortFirst)));
+    expect(() => shortNonFinal.accept(
+      parseMjkbV4RecordHeader(fromHex(shortSecond)),
+    )).toThrow();
+
+    const mismatch = new MjkbV4RecordSequenceValidator();
+    expect(() => mismatch.accept(parseMjkbV4RecordHeader(
+      fromHex(negative.recordSequences.manifestCounterMismatchHex),
+    ))).toThrow();
+
+    for (const headers of [
+      negative.recordSequences.dataAfterManifestHeadersHex,
+      negative.recordSequences.duplicateManifestHeadersHex,
+    ]) {
+      const sequence = new MjkbV4RecordSequenceValidator();
+      sequence.accept(parseMjkbV4RecordHeader(fromHex(headers[0])));
+      expect(() => sequence.accept(
+        parseMjkbV4RecordHeader(fromHex(headers[1])),
+      )).toThrow();
+    }
+  });
+
 });
