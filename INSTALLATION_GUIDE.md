@@ -100,11 +100,17 @@ export async function encryptFile(
     originalName: basename(sourcePath),
   });
 
+  const metadataRecord = encryptedFile.toJSON();
   const encryptedBlob = encryptedFile.toMJKB();
   const encryptedBytes = new Uint8Array(await encryptedBlob.arrayBuffer());
 
   // "wx" prevents this example from replacing an existing destination.
   await writeFile(destinationPath, encryptedBytes, { flag: "wx" });
+  await writeFile(
+    destinationPath + ".json",
+    JSON.stringify(metadataRecord, null, 2),
+    { flag: "wx" },
+  );
 }
 ~~~
 
@@ -120,14 +126,7 @@ await encryptFile(
 );
 ~~~
 
-The encrypted binary and the application record are separate values. The binary is returned by `toMJKB()`. The metadata-only record can be obtained with `toJSON()`:
-
-~~~ts
-const metadataRecord = encryptedFile.toJSON();
-const encryptedBlob = encryptedFile.toMJKB();
-~~~
-
-Store the encrypted binary and metadata record using the storage arrangement chosen by your application. The metadata record does not contain the encrypted binary or private keys.
+The function saves two separate artifacts: the encrypted binary returned by `toMJKB()` and the metadata-only record returned by `toJSON()`. Store them using the storage arrangement chosen by your application. The metadata record does not contain the encrypted binary or private keys.
 
 ## 5. Decrypt one file
 
@@ -159,7 +158,7 @@ export async function decryptFile(
 }
 ~~~
 
-The in-memory create and decrypt methods hold the complete file data in memory. The V4 in-memory decrypt method has a default plaintext limit of 100 MiB. Set an explicit limit that matches your application's memory policy:
+The in-memory create and decrypt methods hold the complete file data in memory. The in-memory creation API has a default 100 MiB file-size limit, and the V4 in-memory decrypt method has a default 100 MiB plaintext limit. Set an explicit limit that matches your application's memory policy:
 
 ~~~ts
 const plaintext = await MajikFile.decrypt(
