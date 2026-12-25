@@ -54,7 +54,7 @@ Use the repository pull request template. Keep changes scoped, document compatib
 
 ## Release script caution
 
-The npm run package script builds the package, bumps the patch version, and pushes a commit and tag. It is not a local validation command; do not run it as part of ordinary development or pull-request checks.
+The current `package.json` does not define an `npm run package` script. Do not rely on older instructions that describe an automatic patch bump and Git push/tag operation. `npm run release:check` is a local validation rehearsal: it builds, typechecks, runs tests, and performs `npm pack --dry-run`; it does not publish a release or create a tag. Publishing and tagging are separate, intentional release steps.
 
 
 ## Repository instructions and developer examples
