@@ -26,12 +26,16 @@ Requires Node.js 22.12 or later. The package is written in TypeScript and publis
 
 ## Command-line interface
 
+Run the CLI without installing it globally or in the current project:
+
 ~~~bash
-npx mjkb --help
-npx mjkb encrypt ./report.pdf --key ./owner.mjkkey
-npx mjkb decrypt ./report.pdf.mjkb --key ./recipient.mjkkey
-npx mjkb inspect ./report.pdf.mjkb
+npx @majikah/majik-file --help
+npx @majikah/majik-file encrypt ./report.pdf --key ./owner.mjkkey
+npx @majikah/majik-file decrypt ./report.pdf.mjkb --key ./recipient.mjkkey
+npx @majikah/majik-file inspect ./report.pdf.mjkb
 ~~~
+
+You can also install the package in a project and run its local executable with `npx mjkb`, or install it globally to use `mjkb` directly. See the [CLI guide](./CLI_README.md) for each installation method.
 
 The CLI accepts encrypted Majik Key JSON and native `.mjkkey` account files. It supports streaming V4 operations and V1–V3 compatibility reads. See the [CLI guide](./CLI_README.md) for commands, passphrase handling, limits, and security behavior.
 
@@ -102,7 +106,9 @@ The `@majikah/majik-file/utils` subpath provides MajikKey-to-identity conversion
 
 ## Documentation
 
+- [Developer installation guide](./INSTALLATION_GUIDE.md) — copyable examples for encryption, decryption, 25 separate recipient files, and large-file streaming.
 - [API reference](./API_REFERENCE.md) — public classes, identities, migration, signatures, streaming, and advanced exports.
+- [Agent instructions](./AGENTS.md) — repository architecture, security constraints, and development rules.
 - [Documentation index](./docs/README.md) — protocol, compatibility, handler, and security documents.
 - [MJKB V4 wire specification](./docs/MJKB_V4_WIRE_SPEC.md) — exact header, CBOR schema, key schedule, records, and manifest.
 - [MJKB V1 legacy specification](./docs/MJKB_V1_LEGACY_SPEC.md) — historical V1 format.
@@ -114,7 +120,7 @@ The `@majikah/majik-file/utils` subpath provides MajikKey-to-identity conversion
 
 ## Implementation status
 
-The TypeScript facade writes V4 by default and reads V1–V4. The companion Rust SDK now has tested V4 interoperability for shared and per-recipient containers in both directions, including raw and compressed inputs; both repositories consume the same fixture-v3 bytes. See the Rust [capability matrix](https://github.com/Majikah/majik-file-rust/blob/master/docs/RUST_TYPESCRIPT_CAPABILITY_MATRIX.md) for exact coverage and the [V4 release checklist](./docs/MJKB_V4_RELEASE_CHECKLIST.md) for remaining gates.
+The TypeScript facade writes V4 by default and reads V1–V4. The companion Rust SDK now has tested V4 interoperability for shared and per-recipient containers in both directions, including raw and compressed inputs; both repositories consume the same fixture-v3 bytes. See the Rust [interoperability notes](https://github.com/Majikah/majik-file-rust#interoperability) for the tested cases and the [V4 release checklist](./docs/MJKB_V4_RELEASE_CHECKLIST.md) for remaining gates.
 
 Cross-language agreement and green CI do not constitute an independent cryptographic audit. Stable V4 release readiness remains blocked on the independent review and other open gates documented in the [security review](./docs/SECURITY_REVIEW.md) and [V4 release checklist](./docs/MJKB_V4_RELEASE_CHECKLIST.md).
 
