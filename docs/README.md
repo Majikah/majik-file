@@ -13,3 +13,6 @@ This directory contains protocol, compatibility, cryptographic-handler, and secu
 | [Security Review](./SECURITY_REVIEW.md) | Current implementation boundaries, threat considerations, and independent review checklist. |
 
 The user-facing API is documented in the root [API_REFERENCE.md](../API_REFERENCE.md). Start with the root [README](../README.md) for installation and the minimal create/decrypt workflow.
+
+
+For application developers, start with the root [INSTALLATION_GUIDE.md](../INSTALLATION_GUIDE.md) for complete TypeScript/Node.js examples and the root [CLI_README.md](../CLI_README.md) for command-line usage. Repository contributors and automated agents should also read [AGENTS.md](../AGENTS.md).

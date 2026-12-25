@@ -10,7 +10,7 @@
 
 New files created with MajikFile.create() use **MJKB V4**: deterministic-CBOR metadata, ML-KEM-768 recipient key establishment, HKDF-SHA-256 key derivation, AES-256-GCM authenticated encryption, chunked records, and an authenticated final manifest. Existing MJKB V1–V3 files remain readable.
 
-The library is platform-neutral. It does not manage accounts, persist keys, upload files, or depend on a storage provider.
+The published package targets Node.js 22.12 or newer and includes a command-line interface. It does not create accounts, persist keys, upload files, or depend on a storage provider; your application supplies identity material and handles storage.
 
 [![Click here for the full API reference](https://img.shields.io/badge/Click_here_for_the_full_API_reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
 

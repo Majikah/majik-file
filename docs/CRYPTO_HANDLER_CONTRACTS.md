@@ -1,6 +1,6 @@
 # Cryptographic Handler Contracts and Protocol Architecture
 
-**Status:** The TypeScript package implements the initial V4 suite and V4 shared/per-recipient container APIs. V4 is the default writer through MajikFile.create(). The registry and handler interfaces are extension points; Rust V4 parity and independent cryptographic review remain release gates.
+**Status (2026-12-25):** The TypeScript package implements the initial V4 suite and V4 shared/per-recipient container APIs. V4 is the default writer through MajikFile.create(). The Rust companion also implements V4, and its CI exercises bidirectional CLI cross-decryption for shared and per-recipient cases with compressed and uncompressed content. These checks establish interoperability for the exercised cases, not exhaustive malformed-input conformance. Independent cryptographic review remains an open release gate.
 
 This document describes the public contracts and architecture for cryptographic agility. The byte-level V4 contract is defined separately in [MJKB_V4_WIRE_SPEC.md](./MJKB_V4_WIRE_SPEC.md).
 

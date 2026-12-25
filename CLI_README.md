@@ -8,26 +8,52 @@ The `mjkb` command is the Node.js command-line interface for inspecting and oper
 - A local Majik Key account file in encrypted JSON or native `.mjkkey` format.
 - A terminal for interactive passphrase entry, or an explicit environment/stdin source for non-interactive use.
 
-Install the package into a project:
+### Run without installing the package
+
+The package publishes one executable named `mjkb`. npm can infer this executable from the package's single `bin` entry, so you do not need a global or project installation:
+
+~~~bash
+npx @majikah/majik-file --help
+npx @majikah/majik-file encrypt ./report.pdf --key ./owner.mjkkey
+~~~
+
+npx may ask for permission to download the package into its cache the first time. Add `--yes` before the package name to accept the prompt automatically:
+
+~~~bash
+npx --yes @majikah/majik-file --help
+~~~
+
+### Install in a project
+
+Install the package as a project dependency:
 
 ~~~bash
 npm install @majikah/majik-file
 ~~~
 
-Run the executable from the project:
+Then `npx mjkb` runs the project's local executable. A global installation is not required:
 
 ~~~bash
 npx mjkb --help
 ~~~
 
-A global installation also exposes the `mjkb` executable on `PATH`.
+### Install globally
+
+Install globally only when you want `mjkb` available on your PATH in every project:
+
+~~~bash
+npm install --global @majikah/majik-file
+mjkb --help
+~~~
+
+The command examples below use `npx @majikah/majik-file` so they work without a prior installation. Replace that prefix with `npx mjkb` for a project installation, or `mjkb` after a global installation.
 
 ## Commands
 
 ### Encrypt
 
 ~~~bash
-mjkb encrypt <input> --key <owner-account> [options]
+npx @majikah/majik-file encrypt <input> --key <owner-account> [options]
 ~~~
 
 Creates an MJKB V4 container. Shared distribution is the default: one ciphertext stream is encrypted once and the content key is wrapped for the owner and each additional recipient.
@@ -50,11 +76,11 @@ Examples:
 
 ~~~bash
 # Shared ciphertext; owner is an explicit recipient.
-mjkb encrypt ./report.pdf --key ./owner.mjkkey \
+npx @majikah/majik-file encrypt ./report.pdf --key ./owner.mjkkey \
   --recipient ./legal.mjkkey --recipient ./finance.mjkkey
 
 # Independent encrypted output for every participant.
-mjkb encrypt ./report.pdf --key ./owner.mjkkey \
+npx @majikah/majik-file encrypt ./report.pdf --key ./owner.mjkkey \
   --recipient ./reviewer.mjkkey \
   --distribution per-recipient --output ./deliveries --compress
 ~~~
@@ -62,7 +88,7 @@ mjkb encrypt ./report.pdf --key ./owner.mjkkey \
 ### Decrypt
 
 ~~~bash
-mjkb decrypt <input.mjkb> --key <recipient-account> [options]
+npx @majikah/majik-file decrypt <input.mjkb> --key <recipient-account> [options]
 ~~~
 
 Decrypts MJKB V1–V4. MJKB V4 is streamed into a temporary output file beside the destination. On POSIX systems, the file uses owner-only mode (`0600`); on Windows, access is governed by the output directory's inherited ACLs. The file is atomically published only after the recipient wrapper, encrypted records, final manifest, digest, length checks, decompression, and end-of-input checks succeed.
@@ -81,7 +107,7 @@ V1–V3 use the existing legacy convenience decrypt path and are limited to **12
 ### Inspect
 
 ~~~bash
-mjkb inspect <input.mjkb> [--json]
+npx @majikah/majik-file inspect <input.mjkb> [--json]
 ~~~
 
 Reads public metadata without requiring a private key or decrypting the content. V4 inspection reads only the fixed header and bounded deterministic-CBOR metadata, so it does not need to buffer the whole container. Legacy V1–V3 inspection is limited to 128 MiB of encrypted input.
@@ -91,7 +117,7 @@ Inspection is structural only. It does not authenticate encrypted records, verif
 ### Validate
 
 ~~~bash
-mjkb validate <input.mjkb> [--verify-with <recipient-account>] [options]
+npx @majikah/majik-file validate <input.mjkb> [--verify-with <recipient-account>] [options]
 ~~~
 
 Without `--verify-with`, this parses the container's public header/metadata only. It is not proof of ciphertext integrity.
@@ -110,7 +136,7 @@ An attached MJKS signature is reported but **not cryptographically verified** by
 ### Migrate
 
 ~~~bash
-mjkb migrate <input.mjkb> --source-key <account> --target-key <account> [options]
+npx @majikah/majik-file migrate <input.mjkb> --source-key <account> --target-key <account> [options]
 ~~~
 
 Authenticates and decrypts an MJKB V1–V3 file using the source recipient account, then writes a new MJKB V4 shared container for the target owner and any additional recipients. The original input is not modified.
@@ -129,7 +155,7 @@ This CLI currently uses the in-memory V1–V3 migration API and therefore caps t
 ### Algorithms
 
 ~~~bash
-mjkb algorithms [--json]
+npx @majikah/majik-file algorithms [--json]
 ~~~
 
 Lists the KEM, AEAD, KDF, hash, compression, and V4 suite handlers registered by the current build, along with the supported container versions and distribution modes. Registry entries describe what this build exposes; the list is not a claim that every reserved or experimental algorithm is enabled.
@@ -146,7 +172,7 @@ For example:
 
 ~~~bash
 # The first line of stdin is the passphrase; it is not echoed by the shell command.
-printf '%s\\n' "$MAJIK_FILE_PASSPHRASE" | mjkb decrypt ./file.mjkb \
+printf '%s\n' "$MAJIK_FILE_PASSPHRASE" | mjkb decrypt ./file.mjkb \
   --key ./recipient.mjkkey --passphrase-stdin
 ~~~
 
