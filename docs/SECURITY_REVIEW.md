@@ -1,6 +1,6 @@
 # Security Review and Release Gates
 
-**Current implementation status (2026-12-13):** The TypeScript facade writes MJKB V4 by default and reads V1–V4. V4 shared-container creation, authenticated decryption, and transactional staging are implemented in TypeScript. V1/V2 legacy AES-GCM decryption and migration use the TypeScript whole-buffer path; V3 migration remains streaming. Rust V4 interoperability and independent cryptographic review remain open.
+**Current implementation status (2026-12-25):** The TypeScript facade writes MJKB V4 by default and reads V1–V4. V4 shared-container creation, authenticated decryption, and transactional staging are implemented in TypeScript. V1/V2 legacy AES-GCM decryption and migration use the TypeScript whole-buffer path; V3 migration remains streaming. The Rust companion implements V4, and CI exercises bidirectional TypeScript/Rust CLI cross-decryption for shared and per-recipient containers with compressed and uncompressed content. This is limited interoperability evidence, not exhaustive malformed-input parity or an independent cryptographic review.
 
 This document is a review checklist and reviewer handoff, not an audit report, certification, or statement that the implementation is vulnerability-free. Automated CI, known-answer tests, differential tests, fuzz smoke runs, and internal code review are useful evidence but do not replace independent review.
 
@@ -40,7 +40,7 @@ JavaScript zeroization remains best-effort. Runtime-managed copies and garbage-c
 ### Remaining release blockers
 
 - [ ] No independent cryptographic review has been completed.
-- [ ] Rust V4 CBOR, key wrapping, record/container encoder/decoder, and cross-language conformance have not been implemented. The legacy Rust/WASM GCM streaming component was removed; the TypeScript package does not depend on it.
+- [ ] Cross-language coverage is not exhaustive. Both SDKs consume the shared V4 fixture corpus and CI exercises bidirectional shared/per-recipient CLI decryption with compressed and uncompressed inputs, but broader malformed-input parity and exhaustive negative conformance remain open. The legacy Rust/WASM GCM streaming component was removed; the TypeScript package does not depend on it.
 - [ ] No browser-specific package entrypoint or supported browser matrix is defined; Node ESM import smoke tests do not establish browser compatibility.
 - [ ] Direct streaming consumers and the CLI still need an explicit, application-specific output-size policy; the library cannot infer the correct storage quota for every deployment.
 - [ ] No provenance-backed historical V1/V2/V3 container fixtures from released builds are available in the fixture corpus.

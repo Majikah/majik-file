@@ -6,7 +6,7 @@ This document describes the supported public TypeScript API exported by @majikah
 
 A typical workflow is to obtain an identity from the application's key-management layer, create a V4 container, store the encrypted binary and metadata record separately, and later decrypt with the intended recipient's local identity.
 
-Majik File does not manage private-key storage, user accounts, uploads, or persistence. The package also provides a Node.js `mjkb` CLI; see [CLI_README.md](./CLI_README.md) for its command surface and operational limits.
+Majik File does not manage private-key storage, user accounts, uploads, or persistence. Start with the [developer installation guide](./INSTALLATION_GUIDE.md) for copyable encryption, decryption, multi-recipient, and large-file examples. The package also provides a Node.js `mjkb` CLI; see [CLI_README.md](./CLI_README.md) for its command surface and operational limits.
 
 ## Identity and recipient types
 

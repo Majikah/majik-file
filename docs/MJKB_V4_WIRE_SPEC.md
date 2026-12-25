@@ -1,13 +1,13 @@
 # MJKB V4 Wire Specification
 
-**Status:** Normative wire contract for the shipped TypeScript MJKB V4 implementation  
+**Status:** Normative wire contract for the MJKB V4 implementations in the TypeScript and Rust SDKs  
 **Format byte:** `0x04` · **Payload schema:** `1`  
 **Suite:** `suite:mjkb-v4-ml-kem-768-hkdf-sha256-aes-256-gcm-sha-256-zstd-chunked-v1`  
 **Stream profile:** `stream:aes-256-gcm-chunked-v1`
 
-This is the byte-level implementation contract for MJKB V4. The TypeScript SDK implements this format and writes it by default through MajikFile.create(). V1, V2, and V3 remain readable through version-specific compatibility handlers. Once V4 is selected from the fixed header version byte, a parse or authentication failure MUST NOT trigger a legacy fallback.
+This is the byte-level implementation contract for MJKB V4. The TypeScript and Rust SDKs implement this format and write it by default through their respective MajikFile creation APIs. Both retain V1–V3 compatibility readers and explicit V2/V3 compatibility writers. Once V4 is selected from the fixed header version byte, a parse or authentication failure MUST NOT trigger a legacy fallback.
 
-Rust V4 encoding/decoding and byte-for-byte TypeScript/Rust conformance are not yet implemented in this repository. This document defines the wire contract both implementations must follow; it does not claim that the Rust port already conforms.
+The Rust implementation includes V4 header and deterministic-CBOR handling, recipient wrapping, authenticated streaming, shared and per-recipient containers, and a native CLI. CI exercises bidirectional cross-decryption between the TypeScript and Rust CLIs for shared and per-recipient cases with compressed and uncompressed content. Both repositories also consume the shared V4 fixture corpus. This is evidence for the cases exercised; it is not exhaustive malformed-input conformance or an independent cryptographic audit.
 
 Normative terms **MUST**, **MUST NOT**, **SHOULD**, and **MAY** are used as requirements.
 
@@ -159,7 +159,7 @@ When key 0 is false, the encrypted stream contains original bytes. When true, it
 - Mode `1` (per-recipient) has exactly one recipient entry, one CEK, and one stream for that output. Each output has an independent container ID, CEK, encapsulation, wrapper, nonce base, and ciphertext.
 - The owner is an explicit recipient. A per-recipient file MUST NOT contain or disclose other participants.
 
-Phase 4 implements shared mode first. Phase 5 implements per-recipient distribution orchestration; each individual output follows the mode-1 invariant above.
+These are format invariants rather than release phases. The TypeScript SDK exposes shared-container creation and a per-recipient distribution helper. The Rust SDK exposes the shared and per-recipient container operations; callers can orchestrate a separate output for each participant. Each individual per-recipient output follows the mode-1 invariant above.
 
 ## 5. Key schedule and CEK wrapping
 
@@ -322,7 +322,7 @@ The older transcript-only and authenticated-stream vectors still use synthetic p
 
 Format byte `0x04`, payload schema 1, and the suite/stream identifiers above are immutable once accepted. Changes to record layout, nonce schedule, AAD transcript, manifest schema, deterministic CBOR profile, or key schedule MUST NOT silently reuse these identifiers. Wire-incompatible changes require a new MJKB format version. A separately versioned suite/stream profile is allowed only when the container framing and schema remain compatible and readers can unambiguously dispatch it.
 
-The TypeScript SDK writes V4 by default. The Rust SDK now implements V4 readers and writers through an explicit facade and native CLI, and CI exercises generated bidirectional CLI cross-decryption. The TypeScript repository now publishes and tests the shared byte corpus at `test/fixtures/mjkb-v4/conformance-vectors.json`; Rust consumption and malformed-input parity remain outstanding until the Rust follow-up passes that exact fixture. Provenance-backed historical fixtures and independent cryptographic review are separate release gates. Do not claim full cross-language conformance until both implementations pass the shared positive and negative vectors.
+Both SDKs write V4 by default and retain V1–V3 compatibility reads. The TypeScript repository publishes the shared fixture corpus at `test/fixtures/mjkb-v4/conformance-vectors.json`, and the Rust repository consumes the same fixture bytes. CI exercises bidirectional TypeScript/Rust CLI cross-decryption for shared and per-recipient containers with compressed and uncompressed data. The shared corpus and those interoperability cases do not amount to exhaustive malformed-input parity or a complete independent review. Provenance-backed historical V1/V2/V3 fixtures, broader fuzzing, exhaustive negative-input coverage, and independent cryptographic review remain separate release gates.
 
 
 ## 13. Receiver-side resource policy and counter exhaustion

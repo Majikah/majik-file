@@ -1061,9 +1061,9 @@ The TypeScript SDK writes V4 by default and reads all four protocol versions. Th
 
 ### 18.2 Rust and Cross-Language Status
 
-The companion `Majikah/majik-file-rust` repository now implements V4 deterministic CBOR, recipient wrapping, authenticated streaming, shared/per-recipient containers, a version-aware public facade, and a native CLI. CI exercises generated TypeScript/Rust CLI cross-decryption. The TypeScript repository publishes the shared fixture corpus at `test/fixtures/mjkb-v4/conformance-vectors.json`; Rust consumption of those exact bytes and matching malformed-input behavior remain validation gates. Provenance-backed historical V1/V2/V3 fixtures and independent cryptographic review also remain outstanding.
+The companion `Majikah/majik-file-rust` repository implements V4 deterministic CBOR, recipient wrapping, authenticated streaming, shared/per-recipient containers, a version-aware public facade, and a native CLI. CI exercises bidirectional TypeScript/Rust CLI cross-decryption for shared and per-recipient cases with compressed and uncompressed content. Both repositories consume the same V4 fixture corpus. These tests establish interoperability for the exercised paths; broader malformed-input parity, provenance-backed historical V1/V2/V3 fixtures, and independent cryptographic review remain open.
 
-An implementation MUST NOT advertise byte-for-byte cross-language conformance solely because it follows this document or passes generated-container round trips. It must pass shared encoding, decoding, cryptographic transcript, and malformed-input vectors in both directions.
+An implementation MUST NOT advertise exhaustive cross-language conformance solely because it follows this document or passes generated-container round trips. Claims must identify the exact shared fixtures, positive and negative cases, and CLI interoperability paths exercised by both implementations.
 
 ---
 

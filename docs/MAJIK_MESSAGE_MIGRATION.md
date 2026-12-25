@@ -60,4 +60,4 @@ Before enabling V4 writes for a message flow, run the downstream application's t
 - the app's configured **maxBytes**, storage quota, attachment policy, and rollback behavior;
 - recipient keys supplied as locked public-only MajikKey instances for encryption and unlocked keys for decryption.
 
-Rust V4 interoperability is not currently implemented in this repository. Do not enable a Rust-only consumer to write or read V4 until the cross-language vectors and negative conformance suite pass.
+The Rust companion implements V4 readers and writers. Its CI exercises bidirectional TypeScript/Rust CLI cross-decryption for shared and per-recipient containers with compressed and uncompressed inputs, and both repositories consume the shared V4 fixture corpus. These checks cover the cases represented in the shared corpus and current CLI tests; they are not exhaustive negative-input conformance or an independent cryptographic audit. A Rust-only consumer should run the interoperability checks for the exact SDK revision it deploys and maintain its own resource limits and transactional storage policy.
