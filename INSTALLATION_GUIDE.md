@@ -170,7 +170,7 @@ const plaintext = await MajikFile.decrypt(
 
 Use the streaming API below for files that should not be loaded entirely into memory.
 
-## 6. Encrypt 25 different files for 25 different people
+## 6. Encrypt 25 different files for 25 different people (different input per person)
 
 When each person should receive a different file, create a separate container for each file-and-person pair. Do not put all 25 recipients into one shared container in this case: a shared container is for one file that every listed recipient is allowed to decrypt.
 
@@ -227,6 +227,51 @@ export async function encrypt25IndividualFiles(
 ~~~
 
 The owner and the matching person are the only recipients added to each output. The owner remains an explicit recipient as required by V4. Use the streaming workflow later in this guide for any individual file that is too large for the in-memory method.
+
+### When one file should become a separate encrypted file for each person
+
+There is a built-in option for this different use case: `--distribution per-recipient`. It takes **one input file** and creates one independently encrypted container for each participant. It does not accept a different source file for each recipient.
+
+For example, this command distributes the same announcement to the owner and 24 other people, producing 25 separate encrypted containers. Add `--recipient` once for each of the 24 additional accounts:
+
+~~~bash
+npx @majikah/majik-file encrypt ./files/announcement.pdf \
+  --key ./owner.mjkkey \
+  --recipient ./person-02.mjkkey \
+  --recipient ./person-03.mjkkey \
+  --recipient ./person-04.mjkkey \
+  --recipient ./person-05.mjkkey \
+  --recipient ./person-06.mjkkey \
+  --recipient ./person-07.mjkkey \
+  --recipient ./person-08.mjkkey \
+  --recipient ./person-09.mjkkey \
+  --recipient ./person-10.mjkkey \
+  --recipient ./person-11.mjkkey \
+  --recipient ./person-12.mjkkey \
+  --recipient ./person-13.mjkkey \
+  --recipient ./person-14.mjkkey \
+  --recipient ./person-15.mjkkey \
+  --recipient ./person-16.mjkkey \
+  --recipient ./person-17.mjkkey \
+  --recipient ./person-18.mjkkey \
+  --recipient ./person-19.mjkkey \
+  --recipient ./person-20.mjkkey \
+  --recipient ./person-21.mjkkey \
+  --recipient ./person-22.mjkkey \
+  --recipient ./person-23.mjkkey \
+  --recipient ./person-24.mjkkey \
+  --recipient ./person-25.mjkkey \
+  --distribution per-recipient \
+  --output ./deliveries \
+  --concurrency 4 \
+  --json
+~~~
+
+The command writes one `.mjkb` file per participant into `./deliveries`. Its JSON result includes an `outputs` array with each file's path, recipient fingerprint, and byte counts. Use `--concurrency` to choose between one and four simultaneous outputs.
+
+The owner is always included. In this example, the owner plus 24 additional recipients means 25 outputs. Supplying 25 additional recipients would produce 26 outputs.
+
+**Why the earlier loop is still needed for 25 different source files:** the CLI accepts one input path. The SDK's `encryptMjkbV4PerRecipientDistribution()` helper also creates separate outputs from a common source: its `sourceFactory` is called for each participant, and it checks that every output has the same original-file digest. If the source bytes differ between participants, the operation fails. For a different input file assigned to each person, pair each file with its intended recipient as in the first example above.
 
 ### One file shared with 25 people
 
